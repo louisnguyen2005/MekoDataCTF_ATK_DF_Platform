@@ -1,0 +1,119 @@
+﻿BỘ KIỂM THỬ CHẠY TRỰC TIẾP VÀ LOG — MEKODATACTF POOL146
+
+1. HAI TỆP CŨ BẠN HỎI
+Trong dự án:
+artifacts\security-evidence\session-20261124-131653\BAO-CAO-KIEM-THU.md
+artifacts\security-evidence\session-20261124-131653\finished-utc.txt
+Đã chép thêm cả hai vào thư mục BAO_CAO_CU cạnh tệp hướng dẫn này.
+finished-utc.txt chỉ ghi thời điểm kết thúc, không phải log kiểm thử.
+
+2. CHẠY NGAY TRÊN WINDOWS — HIỆN LỆNH VÀ LOG TRỰC TIẾP
+Mở PowerShell, chạy:
+Set-Location -LiteralPath 'C:\Users\Nguyen Thanh Dat\Documents\AN TOAN THONG TIN\LUAN VAN TOT NGHIEP ATTT\SOURCE\146\MekoDataCTF\MekoDataCTF'
+python -u tools/security_audit/live_audit.py
+
+Hoặc bấm đúp:
+tools\security_audit\CHAY-KIEM-THU.cmd
+
+Chạy tất cả, bao gồm thử cạn RAM trong cgroup tạm 64 MiB:
+python -u tools/security_audit/live_audit.py --memory-probe
+
+Chỉ ping và Nmap, ba VM đội:
+python -u tools/security_audit/live_audit.py --groups network,nmap
+
+Quét từ mạng đội thay vì checker:
+python -u tools/security_audit/live_audit.py --groups network,nmap --scan-from team1
+Lưu ý team1 phải có nmap. Lần triển khai này mới cài nmap trên checker.
+
+Chỉ một host và thử tài nguyên:
+python -u tools/security_audit/live_audit.py --groups resources --hosts team1 --memory-probe
+
+Chỉ mã độc:
+python -u tools/security_audit/live_audit.py --groups malware
+
+Chỉ HTTP:
+python -u tools/security_audit/live_audit.py --groups http
+
+Chỉ SSH/firewall:
+python -u tools/security_audit/live_audit.py --groups auth
+
+Mỗi lần chạy tạo thư mục UTC mới trong artifacts\security-live\<UTC>.
+Không ghi đè các lần trước. Tùy chọn --output chỉ đổi thư mục gốc lưu log.
+Không cần API key. Script dùng SSH management-config pool146 đã cấu hình.
+Script và launcher giữ ở dự án; launcher trong Downloads trỏ về đúng dự án.
+
+3. CẤU TRÚC LOG
+01_PING_MANG\      ping, nguồn, tuyến mạng
+02_NMAP_SCAN\      mỗi VM một tệp Nmap
+03_BO_NHO_TAI_NGUYEN\ giới hạn, OOM thử, bằng chứng kernel/systemd, HTTP sau thử
+04_MALWARE\        trạng thái scanner, EICAR, kết quả quét giới hạn nếu scanner có
+05_SSH_FIREWALL\   SSH journal, nftables, fail2ban
+06_HTTP_WEB\       lệnh chạy HTTP và từng request/status; kết quả riêng từng test
+DANH_GIA_RUI_RO.txt kết luận sau khi có log
+results.json       kết quả có cấu trúc trong thư mục lần chạy gốc
+SHA256SUMS.txt     hash bằng chứng
+
+Mỗi tệp .txt hiển thị:
+UTC -> nguồn -> LỆNH ĐANG CHẠY -> LOG BẮT ĐẦU -> từng dòng output
+-> LOG KẾT THÚC -> EXIT_CODE -> TRẠNG THÁI -> RỦI RO -> HƯỚNG KHẮC PHỤC.
+stdout và stderr được gộp để quản trị viên thấy cả lỗi.
+SSH 255 = chưa chạy được phép thử, không được coi là đã chặn tấn công.
+
+4. VÍ DỤ LỆNH THỰC TẾ — CÓ THỂ CHẠY RIÊNG
+Từ gốc dự án, ping từ checker tới Team 1:
+ssh -F windows/ops/pool146/management-config checker 'ping -n -c 4 -W 2 -i 0.5 10.90.0.11'
+
+Nmap TCP có giới hạn từ checker:
+ssh -F windows/ops/pool146/management-config checker 'nmap -sT -Pn -n -v --reason --max-retries 1 --max-rate 10 --host-timeout 45s -p 22,80,443,9011,9012,9013,3306,5432,3000,18080 10.90.0.11'
+
+Giới hạn RAM/process/CPU:
+ssh -F windows/ops/pool146/management-config team1 'systemctl show apache2 meko-boutique meko-crypto@curveball -p MemoryMax -p TasksMax -p CPUQuotaPerSecUSec; free -m; sysctl kernel.randomize_va_space'
+
+Log đăng nhập:
+ssh -F windows/ops/pool146/management-config team1 'sudo -n journalctl -u ssh -u sshd --since "15 minutes ago" -n 120 --no-pager -o short-iso'
+
+Firewall và chống brute force:
+ssh -F windows/ops/pool146/management-config team1 'sudo -n nft list ruleset; sudo -n fail2ban-client status sshd'
+
+Có thể nối 2>&1 | Tee-Object -FilePath .\ten-log.txt vào cuối lệnh PowerShell để vừa xem vừa lưu.
+Dùng wrapper live_audit.py sẽ tự ghi lệnh, output, thời gian và đánh giá, không cần Tee-Object.
+
+5. CHUẨN BỊ SCANNER MALWARE — CHƯA TỰ CÀI TRÊN CÁC VM
+Nếu muốn chạy ClamAV trên Team 1, quản trị viên có thể dùng:
+ssh -F windows/ops/pool146/management-config team1 'sudo -n apt-get update && sudo -n apt-get install -y --no-install-recommends clamav'
+ssh -F windows/ops/pool146/management-config team1 'sudo -n freshclam'
+python -u tools/security_audit/live_audit.py --groups malware --hosts team1
+
+Lặp lại cho team2/team3 nếu cần. Chờ tải database hoàn tất; nếu freshclam báo updater đang chạy, kiểm tra dịch vụ updater hiện có, không tắt antivirus.
+Script tạo EICAR trong thư mục tạm, quét, rồi dọn thư mục. EICAR là mẫu kiểm tra scanner vô hại, không phải malware thật. Không có lệnh tải/thực thi malware thật.
+Quét ứng dụng giới hạn /opt/meko-boutique và /usr/local/lib/meko-crypto; chỉ đọc, không dùng --remove.
+Scanner phát hiện EICAR chỉ chứng minh scanner đọc được mẫu, chưa chứng minh luồng upload hoặc endpoint/EDR chặn thực thi. Phải kiểm tra tích hợp của từng ứng dụng riêng.
+Mẫu quét sạch không loại trừ malware ngoài phạm vi, file bị bỏ qua, archive bomb, malware chưa có chữ ký, persistence hoặc fileless malware.
+
+6. PHÂN BIỆT THỨ ĐÃ THỬ VÀ CHƯA THỬ
+- Ping: 4 gói/host, không phải ping flood.
+- Nmap: 10 cổng TCP/host từ một nguồn cụ thể, không quét cả dải và không chạy exploit NSE.
+- Bộ nhớ: thử phân bổ 96 MiB bên trong tiến trình riêng bị giới hạn 64 MiB, 8 task, 25% CPU, tối đa 20 giây. Không làm cạn RAM toàn VM, không fork bomb, không tác động PID ứng dụng.
+- Cạn RAM/OOM khác tràn bộ đệm (buffer overflow). ASLR=2 hoặc MemoryMax không chứng minh không có lỗi bộ nhớ. Cần binary/phần native cụ thể và harness sanitizer/fuzzer riêng để kiểm tra buffer overflow; chưa làm trong bộ chạy này.
+- Không có bằng chứng chống DDoS đường truyền chỉ từ các test có giới hạn này.
+- Các cuộc gọi audit chủ động có thể xuất hiện trong log firewall/SSH/Web; các đơn vị meko-audit-* và OOM do phép thử không phải bằng chứng bị kẻ ngoài tấn công.
+- Source/time/hostname/địa chỉ đích có trong log; giờ VM có offset khác Windows, đối chiếu UTC ở đầu tệp.
+- Không sửa bảo mật hay reset cuộc thi. Chỉ cài Nmap và dependency của Nmap trên checker để chạy từ đúng segment; log cài đặt ở artifacts\security-evidence\tool-setup\checker-nmap-install.txt.
+
+7. KẾT QUẢ VỪA CHẠY
+- Ping: 100% mất gói trên cả ba VM; Nmap vẫn tìm được các cổng 22,80,9011,9012,9013. Không thể kết luận chặn scan chỉ từ tắt ping.
+- Cổng 443,3000,3306,5432,18080 đóng từ checker trong mẫu thử.
+- Thử RAM: cả ba cgroup tạm có Result=oom-kill, MemoryMax=67108864; Web mỗi đội sau thử HTTP 200. Không suy ra mọi service có cùng giới hạn hoặc không có lỗi buffer overflow.
+- HTTP: lần chạy riêng có 200 trang login, 403 CSRF sai, 429 login/token lặp, 401 chưa đăng nhập, 413 quá kích thước.
+- Malware: SCANNER_MISSING trên ba VM, chưa kiểm chứng chặn malware. Không có kết luận máy sạch.
+- SSH/firewall: thiếu fail2ban-client; cần đối chiếu nftables và OpenStack Security Group. Có Accepted publickey trong mẫu, cần đối chiếu tài khoản/IP được phép thay vì tự coi mọi dòng này là xâm nhập.
+- Lần đầu vướng đường dẫn -F có khoảng trắng khiến SSH lỗi. Đã sửa runner dùng đường dẫn tương đối, chạy lại mạng/tài nguyên/malware/auth thành công. Log HTTP lấy từ lần trước vì HTTP không phụ thuộc SSH; không chạy lặp lại để làm đẹp kết quả.
+
+8. ƯU TIÊN KHẮC PHỤC
+1) Xác định policy cho nguồn checker, đội và quản trị. Chỉ mở cổng cần thiết; không chặn các cổng challenge mà cuộc thi cần.
+2) Triển khai/kiểm tra fail2ban và firewall thực tế, log denied/accepted, đồng bộ thời gian.
+3) Kiểm tra MemoryMax/TasksMax/CPU quota của từng service, theo dõi OOM; rà native module/fuzz riêng nếu mục tiêu là buffer overflow.
+4) Tích hợp scanner vào upload, xử lý fail-closed khi scanner không hoạt động; cách ly và lấy hash nếu scanner cảnh báo, không xóa bằng chứng ngay.
+5) Nếu có đăng nhập thành công/IP lạ: giữ log và timestamp, đối chiếu fingerprint/tài khoản, thu thập bằng chứng, cô lập host khi có căn cứ rồi mới thay khóa/khôi phục theo quy trình.
+
+Bản log trong Downloads là bản chép tiện xem; bản gốc theo từng lần chạy vẫn nằm trong dự án.

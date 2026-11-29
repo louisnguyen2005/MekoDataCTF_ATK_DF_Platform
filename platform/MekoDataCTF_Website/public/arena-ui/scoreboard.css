@@ -1,0 +1,40 @@
+/* Phần bổ sung cho dashboard.css: số service thay đổi theo lab, 4 thẻ luật điểm và các khung nhật ký. */
+.rules-grid{grid-template-columns:repeat(4,1fr)}
+.rules-grid .challenge-card{min-height:210px}
+.rules-grid .cve span{margin:0 8px 0 0;color:inherit;font-size:10px}
+.score-legend b{color:var(--ink);font-weight:600}
+.health-head,.health-row{grid-template-columns:minmax(80px,1.2fr) repeat(var(--svc,3),minmax(0,1fr))}
+.health-head span{overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+.log-grid{grid-template-columns:1fr 1fr}
+.log-list{margin-top:16px;max-height:320px;overflow-y:auto}
+.log-tag{flex:none;min-width:58px;font:8px var(--mono);letter-spacing:.6px}
+.log-tag.hit,.log-tag.down{color:#f39992}
+.log-tag.block{color:var(--def)}
+.log-tag.sla{color:var(--teal)}
+.log-tag.info{color:#f1c87c}
+.log-list .capture-row{justify-content:flex-start}
+.log-list .capture-row time{margin-left:auto;flex:none}
+.submit-warn{margin:0 0 12px;padding:9px 11px;border:1px solid #603c3b;border-radius:5px;color:#edaa9a;font-size:11px}
+.submit-result{margin:12px 0 0;color:var(--teal);font:10px/1.6 var(--mono);white-space:pre-wrap;word-break:break-word}
+.submit-result:empty{display:none}
+.team-panel a.button{display:inline-block;text-decoration:none}
+.warzone.disconnected #connection-dot{background:#f39992}
+@media(max-width:1000px){.rules-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:800px){.rules-grid,.log-grid{grid-template-columns:1fr}}
+
+.lower-grid.flag-console{grid-template-columns:minmax(0,1fr)}
+.scoreboard-page .table-wrap{overflow-x:auto}
+.scoreboard-page .score-table{min-width:1000px}
+.scoreboard-page .plate-name{text-transform:none;max-width:clamp(140px,20vw,300px)}
+.scoreboard-page .score-table td:nth-child(2){overflow-wrap:anywhere;min-width:140px}
+
+/* The arena occupies the first viewport; standings and player controls follow on scroll. */
+.scoreboard-page .topbar{position:absolute;inset:0 0 auto;width:100%}
+.scoreboard-page .warzone{width:100%;max-width:none;margin:0}
+.scoreboard-page .arena{width:100%;height:100vh;height:100dvh;min-height:0;margin:0 0 56px}
+.scoreboard-page .warzone>section:not(.arena),
+.scoreboard-page .warzone>.footer{width:calc(100% - 84px);max-width:1200px;margin-left:auto;margin-right:auto}
+@media(max-width:800px){
+  .scoreboard-page .warzone>section:not(.arena),
+  .scoreboard-page .warzone>.footer{width:calc(100% - 40px)}
+}
