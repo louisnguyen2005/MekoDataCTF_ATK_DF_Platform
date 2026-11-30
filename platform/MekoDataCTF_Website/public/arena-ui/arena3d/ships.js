@@ -211,7 +211,7 @@ export function buildBossShip() {
   const g = new THREE.Group();
   const profile = [[0, .17], [.45, .17], [.72, .15], [1.08, .11], [1.42, .06], [1.62, .015],
     [1.67, -.025], [1.62, -.07], [1.4, -.12], [1.07, -.19], [.78, -.31], [.5, -.4], [0, -.42]]
-    .map(([r, y]) => new THREE.Vector2(r, y));
+    .reverse().map(([r, y]) => new THREE.Vector2(r, y));
   add(g, new THREE.Mesh(new THREE.LatheGeometry(profile, 128), m.hull));
   for (const [r, y, width, mat] of [[1.62, -.045, .028, m.trim], [1.59, -.055, .012, m.neon],
     [.64, .185, .04, m.trim], [.61, .215, .018, m.neon], [.78, -.31, .017, m.trim], [.48, -.42, .025, m.neon]]) {

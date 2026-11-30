@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { buildBossShip } from './ships.js?v=boss3';
+import { buildBossShip } from './ships.js?v=boss4';
 import { createBeacon } from './beacon.js?v=2';
 
 const V = () => new THREE.Vector3();

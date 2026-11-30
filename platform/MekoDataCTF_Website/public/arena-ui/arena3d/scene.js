@@ -8,8 +8,8 @@ import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
-import { buildShip, cloneShip, loadModelShip } from './ships.js?v=boss3';
-import { createCheckerBoss } from './boss.js?v=6';
+import { buildShip, cloneShip, loadModelShip } from './ships.js?v=boss4';
+import { createCheckerBoss } from './boss.js?v=7';
 
 const ASSET = name => '/arena-ui/assets/' + name;
 const TASK_LABEL = { idor: 'IDOR', sqli: 'SQLI', upload: 'UPLOAD', jwt: 'JWT', backup: 'BACKUP' };
