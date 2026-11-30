@@ -183,7 +183,7 @@ if (new URLSearchParams(location.search).get('bossdemo') === '1') {
     step++;
   };
   pushDemo();
-  setInterval(() => { if (!document.hidden) pushDemo(); }, 3800);
+  setInterval(() => { if (!document.hidden) pushDemo(); }, 2900);
 } else stream();
 setInterval(timer, 1000);
 })();

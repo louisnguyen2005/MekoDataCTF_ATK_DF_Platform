@@ -8,9 +8,8 @@ import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
-import { buildShip, cloneShip, loadModelShip } from './ships.js?v=boss2';
-import { createCheckerBoss } from './boss.js?v=5';
-import { createBeacon } from './beacon.js?v=2';
+import { buildShip, cloneShip, loadModelShip } from './ships.js?v=boss3';
+import { createCheckerBoss } from './boss.js?v=6';
 
 const ASSET = name => '/arena-ui/assets/' + name;
 const TASK_LABEL = { idor: 'IDOR', sqli: 'SQLI', upload: 'UPLOAD', jwt: 'JWT', backup: 'BACKUP' };
@@ -87,7 +86,7 @@ export async function start() {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.38, 0.93);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.38, 0.25, 1.12);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -114,6 +113,11 @@ export async function start() {
     // Match the display up to 3840×2160 physical pixels without oversampling beyond 4K.
     renderer.setPixelRatio(level ? 1 : Math.min(window.devicePixelRatio || 1, Math.sqrt(3840 * 2160 / (w * h))));
     renderer.setSize(w, h, false);
+    const gl = renderer.getContext();
+    const samples = Math.min(w * h * renderer.getPixelRatio() ** 2 <= 1920 * 1080 ? 4 : 2,
+      gl.getParameter(gl.MAX_SAMPLES) || 0);
+    composer.renderTarget1.samples = samples;
+    composer.renderTarget2.samples = samples;
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(w, h);
     bloom.setSize(Math.round(w * 0.5), Math.round(h * 0.5));   // bloom is blurry anyway: half-res saves most of its cost
@@ -218,11 +222,10 @@ export async function start() {
   for (let i = 0; i < 12; i++) {
     const model = fleetModels[i % 3];
     const g = cloneShip(model);
-    const beacon = createBeacon(g, glowTex, model.size.y * .55 + .1, i * .41);
     addFlames(g, model.engines, 0x7fb2ff, true).forEach(f => { f.scale.z = 2.4; });
     g.scale.setScalar(rand(0.45, 0.7));
     scene.add(g);
-    fleet.push(respawnFleet({ g, bob: rand(0, TAU), beacon }, true));
+    fleet.push(respawnFleet({ g, bob: rand(0, TAU) }, true));
   }
   function respawnFleet(f, initial) {
     f.dir = Math.random() < 0.5 ? -1 : 1;
@@ -277,7 +280,6 @@ export async function start() {
     group.add(ship.group);
     group.scale.setScalar(SHIP_SCALE);
     const flames = addFlames(ship.group, ship.engines, spec.color);
-    const beacon = createBeacon(ship.group, glowTex, ship.size.y * .55 + .1, i * .7);
     const glow = new THREE.PointLight(spec.color, 2.5, 5, 1.6); glow.position.set(0, -0.8, 0); group.add(glow);
     const shield = new THREE.Mesh(shieldGeo, shieldMat(spec.color));
     shield.scale.set(ship.size.x * 0.56, Math.max(ship.size.y * 1.25, 1.05), ship.size.z * 0.62);
@@ -285,7 +287,7 @@ export async function start() {
     group.add(shield);
     group.position.copy(base);
     scene.add(group);
-    return { id: team.id, name: team.name, spec, ship, group, flames, beacon, glow, shieldMesh: shield, base, index: i,
+    return { id: team.id, name: team.name, spec, ship, group, flames, glow, shieldMesh: shield, base, index: i,
       phase: i * 2.1, off: V(), offV: V(), goal: V(), face: null, nextIdle: 1 + i * 1.4, busyUntil: 0,
       head: new THREE.Quaternion(), bank: 0, spin: 0, vel: V(), last: base.clone(), flash: 0, recoil: 0, recoilAt: 0,
       shield: null, plate: null };
@@ -295,7 +297,6 @@ export async function start() {
   const UP = V(0, 1, 0), Z = V(0, 0, 1), mtx = new THREE.Matrix4(), qWant = new THREE.Quaternion(), qBank = new THREE.Quaternion(), qInv = new THREE.Quaternion();
   const roll = team => { if (!team.spin) team.spin = TAU; };
   function steer(team, t, dt) {
-    team.beacon(t);
     if (t >= team.nextIdle && t >= team.busyUntil) {
       const rivals = teams.filter(x => x !== team);
       if (rivals.length) team.face = rivals[Math.floor(Math.random() * rivals.length)];
@@ -570,6 +571,7 @@ export async function start() {
   }
 
   const checkerBoss = await createCheckerBoss(scene, camera, hud, section, glowTex, (team, delta, t, color, pos) => {
+    shake = Math.max(shake, .16);
     flash(pos, color, delta < 0 ? .85 : .65, .28);
     team.flash = Math.max(team.flash, delta < 0 ? .45 : .2);
     team.offV.y -= delta < 0 ? 1.8 : .65;
@@ -694,19 +696,18 @@ export async function start() {
     if (queue.length && t >= nextEventAt) {
       const ev = queue.shift();
       runEvent(ev, t);
-      nextEventAt = t + (ev.type === 'attack' ? 1.1 : 0.5);
+      nextEventAt = t + (ev.type === 'attack' ? 1.1 : ev.type === 'checker' ? .5 / 1.3 : .5);
     }
     updateWarp(dt);
     for (const d of dust) { d.position.x += d.userData.vx * dt; if (d.position.x > 34) d.position.x = -34; if (d.position.x < -34) d.position.x = 34; }
     for (const f of fleet) {
-      f.beacon(t);
       f.g.position.x += f.dir * f.speed * dt * motion;
       f.g.position.y += Math.sin(t * 0.8 + f.bob) * 0.004;
       f.g.rotation.z = Math.sin(t * 0.6 + f.bob) * 0.12;
       if (Math.abs(f.g.position.x) > 50) respawnFleet(f, false);
     }
     for (const team of teams) { steer(team, t, dt); updateShield(team, t); }
-    checkerBoss.update(t, dt);
+    checkerBoss.update(t, dt, teams);
     updateBolts(t);
     updateFlashes(dt);
     particles.update(dt);

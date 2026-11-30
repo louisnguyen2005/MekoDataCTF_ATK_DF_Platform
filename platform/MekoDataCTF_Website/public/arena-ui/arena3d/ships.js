@@ -199,32 +199,42 @@ function bake(group) {
 // Checker boss: a circular command saucer with a lit dome and a dense underside emitter.
 // Its 3.3-unit diameter matches the fighters before the arena applies the 0.8 scale.
 export function buildBossShip() {
-  const m = materials(0x39caff, { hull: 0x697789, trim: 0x172536, glass: 0x167ac0, rough: 0.31 });
+  const m = materials(0x159de5, { hull: 0x354052, trim: 0x142031, glass: 0x243144, rough: 0.46, env: 0.3 });
   m.hull.map = null;
+  m.hull.metalness = 0.62;
   m.hull.needsUpdate = true;  // smooth metal shell; no panel/checker texture
+  m.glass.emissive.setHex(0x061522);
+  m.glass.metalness = 0.38;
+  m.glass.roughness = 0.2;
+  m.neon.color.setHex(0x1295e7);
+  m.hot.color.setHex(0x22a8f2);
   const g = new THREE.Group();
-  const profile = [[0, .18], [.65, .16], [1.32, .10], [1.62, .025], [1.65, -.035], [1.42, -.10], [.7, -.20], [0, -.24]]
+  const profile = [[0, .17], [.45, .17], [.72, .15], [1.08, .11], [1.42, .06], [1.62, .015],
+    [1.67, -.025], [1.62, -.07], [1.4, -.12], [1.07, -.19], [.78, -.31], [.5, -.4], [0, -.42]]
     .map(([r, y]) => new THREE.Vector2(r, y));
-  add(g, new THREE.Mesh(new THREE.LatheGeometry(profile, 72), m.hull));
-  for (const [r, y, width, mat] of [[1.62, -.04, .035, m.trim], [1.48, -.075, .018, m.neon], [.57, .20, .035, m.neon], [.8, -.23, .025, m.neon]]) {
-    const band = ring(r, width, mat); band.rotation.x = Math.PI / 2; add(g, band, 0, y);
+  add(g, new THREE.Mesh(new THREE.LatheGeometry(profile, 128), m.hull));
+  for (const [r, y, width, mat] of [[1.62, -.045, .028, m.trim], [1.59, -.055, .012, m.neon],
+    [.64, .185, .04, m.trim], [.61, .215, .018, m.neon], [.78, -.31, .017, m.trim], [.48, -.42, .025, m.neon]]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(r, width, 12, 128), mat);
+    band.rotation.x = Math.PI / 2;
+    add(g, band, 0, y);
   }
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(.56, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), m.glass);
-  dome.scale.y = .65; add(g, dome, 0, .17);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(.42, 32, 16), m.hot);
-  core.scale.y = .14; add(g, core, 0, -.26);
-  for (let i = 0; i < 24; i++) {
-    const a = i * Math.PI * 2 / 24;
-    add(g, new THREE.Mesh(new THREE.SphereGeometry(.047, 8, 6), m.hot), Math.cos(a) * 1.55, -.075, Math.sin(a) * 1.55);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(.61, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2), m.glass);
+  dome.scale.y = .62; add(g, dome, 0, .17);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(.43, 48, 24), m.hot);
+  core.scale.y = .16; add(g, core, 0, -.43);
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI * 2 / 32;
+    add(g, new THREE.Mesh(new THREE.SphereGeometry(.036, 12, 8), m.hot), Math.cos(a) * 1.56, -.07, Math.sin(a) * 1.56);
   }
-  for (const [radius, count] of [[.72, 18], [1.06, 28]]) {
+  for (const [radius, y, count] of [[.68, -.34, 20], [.9, -.25, 28], [1.12, -.18, 36]]) {
     for (let i = 0; i < count; i++) {
       const a = i * Math.PI * 2 / count;
-      add(g, new THREE.Mesh(new THREE.SphereGeometry(.018, 6, 4), m.neon), Math.cos(a) * radius, -.235, Math.sin(a) * radius);
+      add(g, new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), m.neon), Math.cos(a) * radius, y, Math.sin(a) * radius);
     }
   }
   bake(g);
-  return { group: g, mats: m, engines: [], muzzle: V(0, -.31, 0), size: V(3.3, .9, 3.3) };
+  return { group: g, mats: m, engines: [], muzzle: V(0, -.44, 0), size: V(3.34, .98, 3.34) };
 }
 
 export function buildShip(key, accent) {
