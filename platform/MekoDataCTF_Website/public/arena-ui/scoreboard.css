@@ -27,6 +27,10 @@
 .scoreboard-page .score-table{min-width:1000px}
 .scoreboard-page .plate-name{text-transform:none;max-width:clamp(140px,20vw,300px)}
 .scoreboard-page .score-table td:nth-child(2){overflow-wrap:anywhere;min-width:140px}
+.boss-plate{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;gap:7px;padding:5px 10px 5px 6px;border:1px solid #56cfff99;border-radius:4px;background:#07172bd9;color:#d8f5ff;box-shadow:0 0 18px #22bcff66,inset 0 0 12px #238bca55;pointer-events:none;white-space:nowrap;will-change:transform}
+.boss-plate img{width:25px;height:25px;object-fit:contain;filter:drop-shadow(0 0 7px #66d8ff)}
+.boss-plate b{font:900 13px var(--display);letter-spacing:2px;text-shadow:0 0 10px #43d2ff}
+.boss-plate small{font:700 8px var(--mono);letter-spacing:1px;color:#7bd9f5}
 
 /* The arena occupies the first viewport; standings and player controls follow on scroll. */
 .scoreboard-page .topbar{position:absolute;inset:0 0 auto;width:100%}

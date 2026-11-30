@@ -8,7 +8,9 @@ import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
-import { buildShip, cloneShip, loadModelShip } from './ships.js?v=3';
+import { buildShip, cloneShip, loadModelShip } from './ships.js?v=boss2';
+import { createCheckerBoss } from './boss.js?v=5';
+import { createBeacon } from './beacon.js?v=2';
 
 const ASSET = name => '/arena-ui/assets/' + name;
 const TASK_LABEL = { idor: 'IDOR', sqli: 'SQLI', upload: 'UPLOAD', jwt: 'JWT', backup: 'BACKUP' };
@@ -73,7 +75,7 @@ export async function start() {
   const flat = document.getElementById('arena-canvas');
   if (flat) flat.hidden = true;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  let level = 0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -109,7 +111,10 @@ export async function start() {
   function resize() {
     const w = section.clientWidth, h = section.clientHeight;
     if (!w || !h) return;
+    // Match the display up to 3840×2160 physical pixels without oversampling beyond 4K.
+    renderer.setPixelRatio(level ? 1 : Math.min(window.devicePixelRatio || 1, Math.sqrt(3840 * 2160 / (w * h))));
     renderer.setSize(w, h, false);
+    composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(w, h);
     bloom.setSize(Math.round(w * 0.5), Math.round(h * 0.5));   // bloom is blurry anyway: half-res saves most of its cost
     camera.aspect = w / h;
@@ -213,10 +218,11 @@ export async function start() {
   for (let i = 0; i < 12; i++) {
     const model = fleetModels[i % 3];
     const g = cloneShip(model);
+    const beacon = createBeacon(g, glowTex, model.size.y * .55 + .1, i * .41);
     addFlames(g, model.engines, 0x7fb2ff, true).forEach(f => { f.scale.z = 2.4; });
     g.scale.setScalar(rand(0.45, 0.7));
     scene.add(g);
-    fleet.push(respawnFleet({ g, bob: rand(0, TAU) }, true));
+    fleet.push(respawnFleet({ g, bob: rand(0, TAU), beacon }, true));
   }
   function respawnFleet(f, initial) {
     f.dir = Math.random() < 0.5 ? -1 : 1;
@@ -271,6 +277,7 @@ export async function start() {
     group.add(ship.group);
     group.scale.setScalar(SHIP_SCALE);
     const flames = addFlames(ship.group, ship.engines, spec.color);
+    const beacon = createBeacon(ship.group, glowTex, ship.size.y * .55 + .1, i * .7);
     const glow = new THREE.PointLight(spec.color, 2.5, 5, 1.6); glow.position.set(0, -0.8, 0); group.add(glow);
     const shield = new THREE.Mesh(shieldGeo, shieldMat(spec.color));
     shield.scale.set(ship.size.x * 0.56, Math.max(ship.size.y * 1.25, 1.05), ship.size.z * 0.62);
@@ -278,7 +285,7 @@ export async function start() {
     group.add(shield);
     group.position.copy(base);
     scene.add(group);
-    return { id: team.id, name: team.name, spec, ship, group, flames, glow, shieldMesh: shield, base, index: i,
+    return { id: team.id, name: team.name, spec, ship, group, flames, beacon, glow, shieldMesh: shield, base, index: i,
       phase: i * 2.1, off: V(), offV: V(), goal: V(), face: null, nextIdle: 1 + i * 1.4, busyUntil: 0,
       head: new THREE.Quaternion(), bank: 0, spin: 0, vel: V(), last: base.clone(), flash: 0, recoil: 0, recoilAt: 0,
       shield: null, plate: null };
@@ -288,6 +295,7 @@ export async function start() {
   const UP = V(0, 1, 0), Z = V(0, 0, 1), mtx = new THREE.Matrix4(), qWant = new THREE.Quaternion(), qBank = new THREE.Quaternion(), qInv = new THREE.Quaternion();
   const roll = team => { if (!team.spin) team.spin = TAU; };
   function steer(team, t, dt) {
+    team.beacon(t);
     if (t >= team.nextIdle && t >= team.busyUntil) {
       const rivals = teams.filter(x => x !== team);
       if (rivals.length) team.face = rivals[Math.floor(Math.random() * rivals.length)];
@@ -533,6 +541,7 @@ export async function start() {
       el.classList.toggle('leader', rank === 0 && row.total > 0);
     }
   }
+  document.addEventListener('checker-impact', () => updatePlates());
   const roundChip = section.querySelector('.hud-round');
   function placePlates() {
     const base = section.getBoundingClientRect(), r = roundChip ? roundChip.getBoundingClientRect() : null;
@@ -560,13 +569,31 @@ export async function start() {
     while (feedHost.children.length > 2) feedHost.lastChild.remove();
   }
 
+  const checkerBoss = await createCheckerBoss(scene, camera, hud, section, glowTex, (team, delta, t, color, pos) => {
+    flash(pos, color, delta < 0 ? .85 : .65, .28);
+    team.flash = Math.max(team.flash, delta < 0 ? .45 : .2);
+    team.offV.y -= delta < 0 ? 1.8 : .65;
+    const value = Math.abs(delta).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+    floatText(team, `${delta > 0 ? '+' : '−'}${value} SLA`, delta > 0 ? '#67ceff' : '#ff6677', t, 0);
+    feed(`<span class="feed-icon">☠</span><b>BOSS</b> <span class="feed-dim">checker →</span> ${chip(team)}<span class="feed-pts"><em class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${value} SLA</em></span>`, 'checker');
+  });
+
   // ---------- events ----------
   const queue = [];
-  let snapshot = null, lastCapture = null, lastDefense = null, nextEventAt = 0, clock = 0;
+  let snapshot = null, lastCapture = null, lastDefense = null, lastChecker = 0, nextEventAt = 0, clock = 0;
   async function ingest(state) {
     snapshot = state;
     await syncTeams(state.teams || []);
-    updatePlates();
+    const checker = [...(state.checker || [])].sort((a, b) => a.id - b.id);
+    if (checker.length && checker[checker.length - 1].id < lastChecker) lastChecker = 0;
+    const freshChecker = checker.filter(c => c.id > lastChecker);
+    if (checker.length) lastChecker = Math.max(lastChecker, checker[checker.length - 1].id);
+    if (freshChecker.length && !document.hidden) {
+      queue.unshift({ type: 'checker', id: freshChecker[freshChecker.length - 1].id,
+        hits: freshChecker.map(c => ({ team: c.team_id, delta: c.delta })) });
+      nextEventAt = 0;
+      // Plates are refreshed by checker-impact after every beam in this batch lands.
+    } else updatePlates();
     const captures = [...(state.captures || [])].sort((a, b) => a.id - b.id);
     const defenses = [...(state.defenses || [])].sort((a, b) => a.id - b.id);
     const maxCap = captures.length ? captures[captures.length - 1].id : 0;
@@ -588,7 +615,9 @@ export async function start() {
     lastDefense = Math.max(lastDefense, maxDef);
   }
   function runEvent(ev, t) {
-    if (ev.type === 'attack') {
+    if (ev.type === 'checker') {
+      checkerBoss.strike(ev.hits.map(h => ({ team: byId.get(h.team), delta: h.delta })).filter(h => h.team), t, ev.id);
+    } else if (ev.type === 'attack') {
       const a = byId.get(ev.attacker), v = byId.get(ev.victim);
       if (!a || !v || a === v) return;
       fireVolley(a, v, ev.task, t);
@@ -610,6 +639,14 @@ export async function start() {
       queue.push({ type: 'shield', team: pick(teams).id, tick: snapshot?.game?.tick || 0, tasks: tasks.slice(0, 1 + Math.floor(Math.random() * 3)), sim: true });
     }
   }
+  let demoSign = 1, demoFxId = 1000000000;
+  function simulateChecker() {
+    if (!teams.length) return;
+    queue.unshift({ type: 'checker', id: ++demoFxId,
+      hits: teams.map((team, i) => ({ team: team.id, delta: demoSign * (i + 1) / 10 })) });
+    demoSign *= -1;
+    nextEventAt = 0;
+  }
   if (params.get('fx') === 'auto') setInterval(() => { if (!document.hidden) simulate(); }, 2600);
   let chain = Promise.resolve();   // ship models load asynchronously: apply states strictly in order
   document.addEventListener('crypto-range:state', e => { chain = chain.then(() => ingest(e.detail)).catch(console.error); });
@@ -629,14 +666,14 @@ export async function start() {
 
   // Adaptive quality: a sustained 24–120 ms frame time means the GPU is struggling (longer gaps are a throttled
   // background tab, not load). Step down pixel ratio, then bloom, at most once every few seconds.
-  let ema = 16, slowFor = 0, level = 0;
+  let ema = 16, slowFor = 0;
   function adapt(ms) {
     ema += (ms - ema) * 0.05;
     if (document.hidden || level >= 2) return;
     slowFor = ema > 24 && ema < 120 ? slowFor + ms : 0;
     if (slowFor < 4000) return;
     level++; slowFor = 0;
-    if (level === 1) { renderer.setPixelRatio(1); resize(); }
+    if (level === 1) resize();
     else bloom.strength *= 0.6, bloom.enabled = false;
     console.info('crypto-arena: lowered render quality to level', level);
   }
@@ -662,12 +699,14 @@ export async function start() {
     updateWarp(dt);
     for (const d of dust) { d.position.x += d.userData.vx * dt; if (d.position.x > 34) d.position.x = -34; if (d.position.x < -34) d.position.x = 34; }
     for (const f of fleet) {
+      f.beacon(t);
       f.g.position.x += f.dir * f.speed * dt * motion;
       f.g.position.y += Math.sin(t * 0.8 + f.bob) * 0.004;
       f.g.rotation.z = Math.sin(t * 0.6 + f.bob) * 0.12;
       if (Math.abs(f.g.position.x) > 50) respawnFleet(f, false);
     }
     for (const team of teams) { steer(team, t, dt); updateShield(team, t); }
+    checkerBoss.update(t, dt);
     updateBolts(t);
     updateFlashes(dt);
     particles.update(dt);
@@ -681,7 +720,7 @@ export async function start() {
   const bench = (n = 30) => { const gl = renderer.getContext(), px = new Uint8Array(4); composer.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const t0 = performance.now(); for (let i = 0; i < n; i++) { for (const team of teams) steer(team, clock, 1 / 60); particles.update(1 / 60); composer.render(); }
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t0) / n; };
-  window.cryptoArena = { mode: '3d', simulate, queue, scene, camera, CAM, LOOK, bench, renderer, composer, bloom, resize, teams: () => teams };
+  window.cryptoArena = { mode: '3d', simulate, simulateChecker, queue, scene, camera, CAM, LOOK, bench, renderer, composer, bloom, resize, teams: () => teams, boss: checkerBoss.group };
 }
 
 // ---------- helpers ----------

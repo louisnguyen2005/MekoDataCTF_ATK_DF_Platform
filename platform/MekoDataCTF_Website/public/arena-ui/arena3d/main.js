@@ -21,5 +21,5 @@ if (document.getElementById('arena')) {
   if (params.get('arena') === '2d') load2D('requested by ?arena=2d');
   else if (innerWidth < 900) load2D('narrow screen');
   else if (!hasWebGL2()) load2D('WebGL2 unavailable');
-  else import('./scene.js?v=viewport1').then(m => m.start()).catch(error => { console.error(error); load2D('3D start failed'); });
+  else import('./scene.js?v=boss-patrol3').then(m => m.start()).catch(error => { console.error(error); load2D('3D start failed'); });
 }

@@ -14,6 +14,8 @@ let connected = false;
 let stale = false;
 let skew = 0;              // giờ máy chủ - giờ trình duyệt (giây)
 let rankingKey = '';
+let slaRevealTimer = null;
+let pendingCheckerId = null;
 const previous = new Map();
 const serverNow = () => Date.now() / 1000 + skew;
 
@@ -106,10 +108,20 @@ function accept(data) {
   if (!data.ok) return setConnected(false); // giữ dữ liệu cũ trên màn hình
   state = data;
   setConnected(!data.stale, data.updated_at);
-  renderRanking();
-  timer();
   root.dispatchEvent(new CustomEvent('arena-state', { detail: state }));
+  if (data.checkerFx?.length) {
+    clearTimeout(slaRevealTimer);
+    if (window.cryptoArena?.mode === '3d') pendingCheckerId = Math.max(...data.checkerFx.map(x => x.id));
+    else { pendingCheckerId = null; slaRevealTimer = setTimeout(() => { slaRevealTimer = null; renderRanking(); }, 1700); }
+  } else if (!slaRevealTimer && pendingCheckerId === null) renderRanking();
+  timer();
 }
+document.addEventListener('checker-impact', e => {
+  if (pendingCheckerId !== null && e.detail?.id >= pendingCheckerId) {
+    pendingCheckerId = null;
+    renderRanking();
+  }
+});
 
 /* ---------- AJAX dự phòng (ETag) ---------- */
 let etag = null, pollTimer = null;
@@ -152,6 +164,26 @@ function stream() {
   };
 }
 
-stream();
+if (new URLSearchParams(location.search).get('bossdemo') === '1') {
+  // Browser-only demo: exercises the real SLA event path without changing ForcAD data.
+  const names = ['team1', 'team2', 'team3'];
+  const sla = [0.4, 0.5, 0.6];
+  let step = 0;
+  const pushDemo = () => {
+    const direction = step === 0 ? 0 : step % 2 ? 1 : -1;
+    if (direction) sla.forEach((value, i) => { sla[i] = Math.round((value + direction * (i + 1) / 10) * 100) / 100; });
+    const now = Date.now() / 1000;
+    accept({ ok: true, now, updated_at: new Date().toISOString(),
+      game: { mode: 'round1', phase: 'running', round: 1, tick: step + 1, ticks_per_round: 10, tick_seconds: 300, deadline: now + 300 },
+      teams: names.map((name, i) => ({ id: String(i + 1), name })),
+      scores: names.map((name, i) => ({ team_id: String(i + 1), name, registered_name: name,
+        total: Math.round(sla[i] * 1000), flag_points: 1000, attack: 0, defense: 0, flags_captured: 0, sla: sla[i] })),
+      checks: names.map((team, i) => ({ team, tick: step + 1, status: direction < 0 ? 104 : 101, points: direction * (i + 1) / 10 })),
+      services: names.map(team => ({ team, status: direction < 0 ? 104 : 101 })), captures: [], defends: [] });
+    step++;
+  };
+  pushDemo();
+  setInterval(() => { if (!document.hidden) pushDemo(); }, 3800);
+} else stream();
 setInterval(timer, 1000);
 })();
