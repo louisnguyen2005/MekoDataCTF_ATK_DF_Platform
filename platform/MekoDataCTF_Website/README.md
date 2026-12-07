@@ -93,11 +93,13 @@ Từ thư mục website, chạy `node --test tests/incidents.test.js` để ki�
 
 ## World Arena / ForcAD
 
-Chạy ForcAD trước, rồi `npm start` website và mở `http://localhost:3000/scoreboard`. `FORCAD_URL` mặc định là `http://127.0.0.1:18080`. Website cần chạy trên máy truy cập được ForcAD.
+Chạy ForcAD trước, rồi `npm start` website. Mặc định website/API giữ ở `http://localhost:3000`, scoreboard trình chiếu ở `http://localhost:3001`, và chiến trường 3D ở `http://localhost:3002`. `FORCAD_URL` mặc định là `http://127.0.0.1:18080`; máy chạy website cần truy cập được ForcAD. Trang `/scoreboard` trên cổng 3000 vẫn giữ công cụ nộp flag cho thí sinh.
+
+Hai màn hình chỉ đọc dữ liệu điểm và trạng thái từ cổng website qua proxy loopback. Có thể đổi cổng bằng `SCOREBOARD_PORT` và `BATTLEFIELD_PORT`, đổi địa chỉ bind bằng `VIEWER_HOST`, hoặc tắt hai tiến trình màn hình bằng `DISPLAY_SERVERS_ENABLED=0`. Mỗi màn hình có health check tại `/healthz`.
 
 ### Dữ liệu trực tiếp
-- `services/arenaService.js` gom `tick-status`, `teams`, `arena` của ForcAD thành **một** trạng thái dùng chung cho mọi người xem: cache 1,5 giây, gộp các yêu cầu đồng thời, danh sách đội cache 30 giây. Số người xem không làm tăng số lần gọi ForcAD.
-- `GET /scoreboard/stream` — Server-Sent Events: máy chủ hỏi ForcAD mỗi 2 giây **chỉ khi có người xem**, đẩy `event: state` ngay khi dữ liệu đổi và `event: ping` mỗi 15 giây (đồng bộ đồng hồ). Mặc định tối đa 100 kết nối, có hạn mức theo tài khoản, đội và IP khách.
+- `services/arenaService.js` gom `tick-status`, `teams`, `arena` của ForcAD thành **một** trạng thái dùng chung cho mọi người xem: cache trạng thái 1 giây, gộp các yêu cầu đồng thời, danh sách đội cache 3 giây. Số người xem ở hai cổng không làm tăng số vòng gọi ForcAD.
+- `GET /scoreboard/stream` — Server-Sent Events: máy chủ hỏi ForcAD mỗi giây **chỉ khi có người xem**, đẩy `event: state` khi dữ liệu đổi và `event: ping` mỗi 15 giây (đồng bộ đồng hồ). Mặc định tối đa 100 kết nối, có hạn mức theo tài khoản, đội và IP khách.
 - `GET /scoreboard/state` — JSON cùng nội dung, có `ETag` (trả 304 khi không đổi). `public/js/arena.js` tự chuyển sang cách này nếu SSE lỗi liên tiếp; tab ẩn thì hỏi thưa hơn.
 - Mỗi gói có `now` (giờ máy chủ) để đồng hồ đếm ngược khớp hạn tick dù đồng hồ máy người xem lệch.
 - Chỉ chuyển tiếp danh sách trường công khai cố định; không trả flag, token hay dữ liệu checker riêng. `/scoreboard/data/{tick-status,teams,arena}` vẫn giữ để tương thích.
@@ -112,7 +114,12 @@ Log `[website-traffic]` mặc định xuất mỗi phút. Theo dõi số lượt
 Chạy kiểm thử cục bộ bằng `node --test tests/*.test.js`. Kiểm thử nộp flag dùng SQLite trong RAM và ForcAD giả lập trên loopback. Kịch bản diễn tập, cấu hình proxy và phương án hoàn tác nằm trong [đề xuất giới hạn tải](../../docs/DE-XUAT-GIOI-HAN-TAI-WEBSITE-MEKODATACTF.md).
 
 ### Giao diện
-`/scoreboard` dùng giao diện dashboard tàu vũ trụ ở `public/arena-ui/` và `public/js/scoreboard-ui.js`. Chi tiết: [docs/SCOREBOARD-GIAO-DIEN-DASHBOARD.md](../../docs/SCOREBOARD-GIAO-DIEN-DASHBOARD.md).
+- `http://localhost:3001` là scoreboard trình chiếu riêng: chỉ có Rank, Team, Flagpoint, Score, SLA, ATT, DEF; Round và Tick nằm ở chân bảng. Bảng tự dàn chiều cao các hàng theo 3–10 đội. Ảnh huy chương hạng 1–3 dùng ảnh mẫu đã chọn.
+- `http://localhost:3002` là thao trường 3D toàn màn hình, lấy chuyển động tàu, hiệu ứng bắn và checker từ cùng luồng trạng thái.
+- ForcAD pool mặc định bật 4 đội; mỗi đội đang hoạt động tương ứng một phi thuyền trên thao trường. Admin bật thêm đội trong pool thì roster mới và tàu sẽ xuất hiện sau khi cache đội hết hạn (mặc định tối đa 3 giây). Giới hạn pool là 10 đội.
+- `/scoreboard` trên cổng 3000 vẫn giữ form nộp flag và trang World Arena cũ để không làm mất chức năng thi đấu trong lúc tách hai màn hình.
+
+Chi tiết giao diện cũ: [docs/SCOREBOARD-GIAO-DIEN-DASHBOARD.md](../../docs/SCOREBOARD-GIAO-DIEN-DASHBOARD.md).
 
 ### Bản đồ & linh thú (giao diện cũ, không còn hiển thị)
 - **Nền 4K dựng sẵn**: `views/partials/map-terrain.ejs` (hình học trong `config/arenaMap.js`) được dựng thành `public/images/map/terrain-{1280,1920,2560,3840}.jpg` và `sea-mask.png` bằng `npm run bake:map` (dev: `@resvg/resvg-js`, `jpeg-js`). Trình duyệt chọn ảnh theo kích thước × mật độ điểm ảnh; không còn bộ lọc SVG nặng chạy lúc xem. Chỉ cần bake lại khi đổi hình học bản đồ.

@@ -39,10 +39,11 @@ if (!process.env.SESSION_SECRET) {
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.set('layout', 'layouts/main');
-// Trust only the proxy addresses supplied by the operator. Direct LAN access trusts none.
-if (process.env.WEBSITE_TRUSTED_PROXIES) {
-  app.set('trust proxy', process.env.WEBSITE_TRUSTED_PROXIES.split(',').map(value => value.trim()));
-}
+// The dedicated display ports proxy read-only scoreboard traffic through loopback.
+// Trust that hop so rate limits see the viewer's address, plus any operator-supplied proxy.
+// HTTPS-only mode accepts forwarded schemes only from explicitly configured proxies.
+const trustedProxies = [...(requireHttps ? [] : ['loopback']), ...(process.env.WEBSITE_TRUSTED_PROXIES || '').split(',').map(value => value.trim()).filter(Boolean)];
+app.set('trust proxy', [...new Set(trustedProxies)]);
 
 if (requireHttps) {
   app.use((req, res, next) => {
@@ -121,6 +122,16 @@ async function announceWebsite() {
   const lanUrl = `http://${lan.address}:${PORT}`;
   console.log('MekoDataCTF đang chạy:');
   console.log(`  - Máy này : http://localhost:${PORT}`);
+  if (process.env.DISPLAY_SERVERS_ENABLED !== '0') {
+    const scoreboardPort = Number(process.env.SCOREBOARD_PORT || 3001);
+    const battlefieldPort = Number(process.env.BATTLEFIELD_PORT || 3002);
+    console.log(`  - Scoreboard: http://localhost:${scoreboardPort}`);
+    console.log(`  - Chiến trường: http://localhost:${battlefieldPort}`);
+    if (lan.address) {
+      console.log(`  - Scoreboard LAN: http://${lan.address}:${scoreboardPort}`);
+      console.log(`  - Chiến trường LAN: http://${lan.address}:${battlefieldPort}`);
+    }
+  }
   if (HOST !== '0.0.0.0' && HOST !== '::') {
     console.log(`  - Chỉ lắng nghe trên ${HOST} (HOST trong .env) — máy khác có thể không truy cập được.`);
   } else if (lan.address) {
@@ -137,7 +148,7 @@ async function announceWebsite() {
 if (require.main === module) {
   const timeout = integer('WEBSITE_REQUEST_TIMEOUT_MS', 120_000, { max: 600_000 });
   const metricsInterval = integer('WEBSITE_TRAFFIC_LOG_SECONDS', 60, { min: 0, max: 3600 });
-  const server = app.listen(PORT, HOST, announceWebsite);
+  const server = app.listen(PORT, HOST);
   server.on('error', err => {
     if (err.code !== 'EADDRINUSE') throw err;
     console.error(`[!] Cổng ${PORT} đang bị một chương trình khác dùng. Tắt chương trình đó hoặc đổi PORT trong .env.`);
@@ -145,6 +156,19 @@ if (require.main === module) {
   });
   server.requestTimeout = timeout;
   server.headersTimeout = Math.min(timeout, 15_000);
+
+  server.once('listening', async () => {
+    try {
+      if (process.env.DISPLAY_SERVERS_ENABLED !== '0') {
+        await require('./display-servers').startDisplayServers({ host: process.env.VIEWER_HOST || HOST });
+      }
+    } catch (err) {
+      console.error(`[!] Không khởi động đủ các cổng hiển thị: ${err.code || err.message}`);
+      server.close(() => process.exit(1));
+      return;
+    }
+    announceWebsite().catch(err => console.error(`[!] Không dò được địa chỉ LAN: ${err.message}`));
+  });
 
   if (metricsInterval) setInterval(async () => {
     const disk = typeof statfs === 'function' ? await statfs(STAGING).catch(() => null) : null;

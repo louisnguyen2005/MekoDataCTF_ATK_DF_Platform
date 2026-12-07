@@ -12,9 +12,9 @@ const { sessionTeam } = require('../middlewares/auth');
 const { createSlots, integer, limited, count } = require('../helpers/traffic');
 
 const ORIGIN = process.env.FORCAD_URL || 'http://127.0.0.1:18080';
-const STATE_TTL = 1500;      // ms: dữ liệu dùng lại cho các yêu cầu sát nhau
-const TEAMS_TTL = 30000;     // ms: danh sách đội ít thay đổi
-const PUSH_INTERVAL = 2000;  // ms: chu kỳ hỏi ForcAD khi có người xem SSE
+const STATE_TTL = integer('SCOREBOARD_STATE_TTL_MS', 1000, { min: 250, max: 10000 });
+const TEAMS_TTL = integer('SCOREBOARD_TEAMS_TTL_MS', 3000, { min: 1000, max: 60000 });
+const PUSH_INTERVAL = integer('SCOREBOARD_PUSH_INTERVAL_MS', 1000, { min: 250, max: 10000 });
 const HEARTBEAT = 15000;     // ms: giữ kết nối SSE và đồng bộ đồng hồ
 const MAX_CLIENTS = integer('SCOREBOARD_SSE_TOTAL', 100, { min: 3 });
 const SSE_ACCOUNT = integer('SCOREBOARD_SSE_ACCOUNT', 2);

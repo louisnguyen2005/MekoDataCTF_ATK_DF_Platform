@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050818">
+  <title>MEKODATACTF · Battlefield</title>
+  <link rel="stylesheet" href="/arena-ui/dashboard.css">
+  <link rel="stylesheet" href="/arena-ui/scoreboard.css?v=split-ports-1">
+  <link rel="stylesheet" href="/arena-ui/battlefield.css?v=split-ports-1">
+  <script src="/js/scoreboard-sound.js?v=split-ports-1" defer></script>
+  <script src="/js/ship-health.js?v=split-ports-1" defer></script>
+  <script type="module" src="/arena-ui/arena3d/main.js?v=split-ports-1"></script>
+  <script src="/js/checker-batches.js?v=split-ports-1" defer></script>
+  <script src="/js/scoreboard-ui.js?v=split-ports-1" defer></script>
+  <script src="/js/arena.js?v=split-ports-1" defer></script>
+</head>
+<body class="scoreboard-page battlefield-page">
+  <main class="warzone" data-arena>
+    <section class="arena" id="arena" aria-label="MekoDataCTF battle arena">
+      <canvas id="arena-canvas" aria-hidden="true"></canvas>
+      <div class="arena-hud">
+        <div class="field-brand"><b>MEKODATACTF</b><span>·</span><small>BATTLEFIELD</small></div>
+        <button class="combat-sound" type="button" data-combat-sound aria-pressed="false" aria-label="Enable battle sounds" title="Enable battle sounds">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z"/>
+            <g class="sound-waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></g>
+            <path class="sound-muted" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m16 9 5 6m0-6-5 6"/>
+          </svg>
+        </button>
+        <div class="hud-round">
+          <span class="live-dot"></span><b data-phase>READY</b><small data-tick>—</small>
+          <b class="hud-timer" data-timer>--:--</b><span class="hud-fleet-count" data-fleet-count role="status" aria-live="polite">FLEET 4 / 10</span>
+        </div>
+        <div class="hud-plates" id="hud-plates"></div>
+        <div class="hud-feed" id="hud-feed" aria-live="polite"></div>
+        <span class="sr-only" data-live></span><span class="sr-only" data-updated></span>
+      </div>
+    </section>
+    <progress data-progress value="0" max="120" hidden></progress>
+    <div class="battlefield-data" hidden aria-hidden="true">
+      <table><tbody data-ranking></tbody></table>
+      <span data-stat-round>—</span><span data-stat-up>—</span><span data-stat-captures>—</span>
+      <div id="world-feed"></div><div id="world-checks"></div>
+    </div>
+  </main>
+</body>
+</html>

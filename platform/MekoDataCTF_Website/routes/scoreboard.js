@@ -17,7 +17,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const FORCAD_FLAG_BODY_BYTES = 10 * 1024; // nginx on /flags uses client_max_body_size 10K.
 const submitPace = createPacer(integer('FLAG_SUBMIT_INTERVAL_MS', 500, { min: 500 }));
 const submitSlots = createSlots(integer('FLAG_SUBMIT_MAX_ACTIVE', 3, { min: 3 }));
-const readWindow = integer('SCOREBOARD_POLL_INTERVAL_MS', 2000, { min: 1000 });
+const readWindow = integer('SCOREBOARD_POLL_INTERVAL_MS', 1000, { min: 500 });
 const readAccount = createWindow(1, readWindow);
 const readGuest = createWindow(integer('SCOREBOARD_GUEST_READS', 12), readWindow);
 
