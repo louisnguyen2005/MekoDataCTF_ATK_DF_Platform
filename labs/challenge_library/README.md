@@ -2,6 +2,8 @@
 
 This directory is a challenge inventory and source library. Entries here do not become active services until their runtime, per-tick flag flow, checker, team VM provisioning, resource/network limits, and ForcAD task registration are completed.
 
+The local versioned catalog can now import all 45 authored candidates as draft packages, preserve immutable package bytes and selected versions, and archive/restore a chosen version. See [ID 06–07 storage report](../../docs/KHO-CHALLENGE-ID-06-07.md). Admin UI and pool deployment are separate stages.
+
 ## New challenge count across both expansion rounds
 
 | Service | New authored challenges | Pack | Artifact state |
