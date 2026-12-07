@@ -31,7 +31,8 @@ TABLES = {
     'StolenFlags': '*',
     'TeamTasks': 'team_id,task_id,status,stolen,lost,score,checks,checks_passed,public_message',
     'TeamTasksLog': 'id,round,team_id,task_id,status,stolen,lost,score,checks,checks_passed,public_message,ts',
-    'MekodataRound1': '*', 'MekodataSLA': '*', 'MekodataTickHealth': '*',
+    'MekodataRound1': '*', 'MekodataSLA': 'team_id,tick,status,points::double precision AS points',
+    'MekodataTickHealth': '*',
     'MekodataTickResults': '*', 'MekodataBattleEvents': '*', 'MekodataAuditCoverage': '*',
     'GameConfig': '*', 'MekodataRoundControl': '*',
 }

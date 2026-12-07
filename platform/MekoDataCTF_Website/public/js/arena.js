@@ -107,12 +107,19 @@ function accept(data) {
   if (typeof data.now === 'number') skew = data.now - Date.now() / 1000;
   if (!data.ok) return setConnected(false); // giữ dữ liệu cũ trên màn hình
   state = data;
+  const fleetSize = (Array.isArray(data.teams) && data.teams.length ? data.teams : data.scores || []).length;
+  const fleetCount = root.querySelector('[data-fleet-count]');
+  if (fleetCount) {
+    fleetCount.textContent = fleetSize > 10 ? `FLEET ${fleetSize} · MAX 10` : `FLEET ${fleetSize} / 10`;
+    fleetCount.classList.toggle('over-capacity', fleetSize > 10);
+    fleetCount.title = fleetSize > 10 ? 'Số đội vượt giới hạn 10 phi thuyền của arena.' : `${fleetSize} đội trên tối đa 10 phi thuyền.`;
+  }
   setConnected(!data.stale, data.updated_at);
   root.dispatchEvent(new CustomEvent('arena-state', { detail: state }));
   if (data.checkerFx?.length) {
     clearTimeout(slaRevealTimer);
     if (window.cryptoArena?.mode === '3d') pendingCheckerId = Math.max(...data.checkerFx.map(x => x.id));
-    else { pendingCheckerId = null; slaRevealTimer = setTimeout(() => { slaRevealTimer = null; renderRanking(); }, 1700); }
+    else { pendingCheckerId = null; slaRevealTimer = setTimeout(() => { slaRevealTimer = null; renderRanking(); }, 1308); }
   } else if (!slaRevealTimer && pendingCheckerId === null) renderRanking();
   timer();
 }
@@ -170,16 +177,16 @@ if (new URLSearchParams(location.search).get('bossdemo') === '1') {
   const sla = [0.4, 0.5, 0.6];
   let step = 0;
   const pushDemo = () => {
-    const direction = step === 0 ? 0 : step % 2 ? 1 : -1;
-    if (direction) sla.forEach((value, i) => { sla[i] = Math.round((value + direction * (i + 1) / 10) * 100) / 100; });
+    const failedTeam = step > 0 && step % 2 ? 2 : -1;
+    if (step) sla.forEach((value,i) => { if(i !== failedTeam) sla[i]=Math.round((value+.1)*10)/10; });
     const now = Date.now() / 1000;
     accept({ ok: true, now, updated_at: new Date().toISOString(),
       game: { mode: 'round1', phase: 'running', round: 1, tick: step + 1, ticks_per_round: 10, tick_seconds: 300, deadline: now + 300 },
       teams: names.map((name, i) => ({ id: String(i + 1), name })),
       scores: names.map((name, i) => ({ team_id: String(i + 1), name, registered_name: name,
-        total: Math.round(sla[i] * 1000), flag_points: 1000, attack: 0, defense: 0, flags_captured: 0, sla: sla[i] })),
-      checks: names.map((team, i) => ({ team, tick: step + 1, status: direction < 0 ? 104 : 101, points: direction * (i + 1) / 10 })),
-      services: names.map(team => ({ team, status: direction < 0 ? 104 : 101 })), captures: [], defends: [] });
+        total: Math.round(sla[i] * 2400), flag_points: 2400, attack: 0, defense: 0, flags_captured: 0, sla: sla[i] })),
+      checks: step ? names.map((team, i) => ({ team, tick: step + 1, status: i === failedTeam ? 104 : 101, points: i === failedTeam ? 0 : 0.1 })) : [],
+      services: names.map(team => ({ team, status: team === names[failedTeam] ? 104 : 101 })), captures: [], defends: [] });
     step++;
   };
   pushDemo();

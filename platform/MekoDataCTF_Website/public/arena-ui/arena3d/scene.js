@@ -7,9 +7,8 @@ import { EffectComposer } from '../vendor/three/addons/postprocessing/EffectComp
 import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
-import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
-import { buildShip, cloneShip, loadModelShip } from './ships.js?v=boss4';
-import { createCheckerBoss } from './boss.js?v=7';
+import { buildShip, cloneShip } from './ships.js?v=fleet-white10';
+import { createCheckerBoss } from './boss.js?v=fleet-star2';
 
 const ASSET = name => '/arena-ui/assets/' + name;
 const TASK_LABEL = { idor: 'IDOR', sqli: 'SQLI', upload: 'UPLOAD', jwt: 'JWT', backup: 'BACKUP' };
@@ -21,46 +20,48 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // Team -> ship. Slots follow the backdrop's composition: one ship each side, one high in the distance.
 const SHIPS = [
-  { key: 'raptor', call: 'RAPTOR', color: 0x46d6ff, css: '#46d6ff' },
-  { key: 'saucer', call: 'EMBER', color: 0xff8a3d, css: '#ff8a3d' },
-  { key: 'manta', call: 'MANTA', color: 0xa98bff, css: '#a98bff' },
+  { key: 'raptor', call: 'RAPTOR', color: 0x46d6ff, css: '#46d6ff', weapon: 'blue' },
+  { key: 'saucer', call: 'EMBER', color: 0xff8a3d, css: '#ff8a3d', weapon: 'flame' },
+  { key: 'manta', call: 'MANTA', color: 0xa98bff, css: '#a98bff', weapon: 'pink' },
+  { key: 'a', call: 'MYSTIC', color: 0xffa65b, css: '#ffa65b', weapon: 'flame' },
+  { key: 'b', call: 'HEAVY', color: 0xa9dcff, css: '#a9dcff', weapon: 'blue' },
+  { key: 'c', call: 'DOG', color: 0xff6973, css: '#ff6973', weapon: 'pink' },
+  { key: 'd', call: 'JEOA', color: 0xffc674, css: '#ffc674', weapon: 'flame' },
+  { key: 'e', call: 'WINDS', color: 0x81baff, css: '#81baff', weapon: 'blue' },
+  { key: 'f', call: 'REDLINE', color: 0xff6565, css: '#ff6565', weapon: 'pink' },
+  { key: 'janson', call: 'JANSON', color: 0xffd597, css: '#ffd597', weapon: 'flame' },
 ];
+// World axes: +X right, +Y up, +Z toward the viewer and the ships' noses.
+// Cylindrical waypoints keep radial movement independent from screen resolution.
+const ARENA_COORDS = Object.freeze({
+  origin: V(0, 0, 0),
+  cylindrical: (radius, azimuth, height = 0) => V(radius * Math.cos(azimuth), height, radius * Math.sin(azimuth)),
+  fromCartesian: p => ({ radius: Math.hypot(p.x, p.z), azimuth: Math.atan2(p.z, p.x), height: p.y }),
+});
 const SLOTS = [V(5.6, -1.3, 0.8), V(-5.6, -1.3, 0.8), V(0, 2.1, -5.2), V(-2.8, 3.4, -10), V(2.8, 3.4, -10), V(-8, 1.6, -7), V(8, 1.6, -7)];
 const SHIP_SCALE = 1.3;
-// Tự giãn khi đông đội (> SLOTS.length): xếp nhiều hàng lùi dần về sau, hàng sau cao hơn và so le,
-// mỗi hàng chia đều bề ngang nhìn thấy ở độ sâu đó (fov 40°, khung ~16:10, chừa 20% mép).
-const ROW_FRONT_Z = 0.8, ROW_FRONT_Y = -1.3, ROW_GAP = 6, ROW_RISE = 1.3, CAM_DIST_Z = 15.5;
-const VIEW_HALF = Math.tan(Math.PI / 9) * 1.6 * 0.8;   // nửa bề ngang dùng được / khoảng cách tới camera
-const SHIP_FOOT = 7.7;   // khoảng cách tâm cần cho máy bay cỡ chuẩn (rộng ~4.3) cộng biên độ lượn hai bên
+// Screen-aware tiers for 8–10 teams. Extra vertical separation keeps labels
+// and large hull silhouettes legible while the camera backs away smoothly.
+const polarSlot = (x, y, z) => ARENA_COORDS.cylindrical(Math.hypot(x, z), Math.atan2(z, x), y);
 function layoutSlots(n) {
-  if (n <= SLOTS.length) return { slots: SLOTS.slice(0, n).map(v => v.clone()), k: 1 };
-  let plan = null;
-  for (let rows = 2; rows <= 8; rows++) {
-    const slots = [];
-    let minGap = SHIP_FOOT;
-    for (let r = 0; r < rows; r++) {
-      // hàng sau rộng hơn nên nhận phần dư
-      const count = Math.floor(n / rows) + (rows - 1 - r < n % rows ? 1 : 0);
-      const z = ROW_FRONT_Z - r * ROW_GAP, y = ROW_FRONT_Y + r * ROW_RISE;
-      const width = 2 * VIEW_HALF * (CAM_DIST_Z - z), gap = width / count;
-      const shift = (r % 2 ? 0.25 : -0.25) * gap;
-      for (let j = 0; j < count; j++) slots.push(V(-width / 2 + gap * (j + 0.5) + shift, y, z));
-      minGap = Math.min(minGap, gap);
-    }
-    // k thu nhỏ đồng thời máy bay và biên độ lượn để không chạm nhau
-    plan = { slots, k: Math.max(0.4, minGap / SHIP_FOOT) };
-    if (plan.k >= 0.55) break;
-  }
-  return plan;
+  const scaleForCount = clamp(Math.sqrt(4 / Math.max(1, n)), 0.62, 1.45);
+  if (n <= SLOTS.length) return { slots: SLOTS.slice(0, n).map(v => v.clone()), k: scaleForCount };
+  const front = [-5.5, 0, 5.5].map(x => polarSlot(x, -2.4, 1.2));
+  const middleX = n === 10 ? [-8.3, -2.75, 2.75, 8.3] : [-6.6, 0, 6.6];
+  const middle = middleX.map(x => polarSlot(x, 0.5, -5.8));
+  const backX = n === 8 ? [-4.2, 4.2] : [-5.2, 0, 5.2];
+  const back = backX.map(x => polarSlot(x, 3.6, -11.5));
+  return { slots: [...front, ...middle, ...back], k: scaleForCount };
 }
 const BG_Z = -110;
-const WINDUP = 0.6;    // seconds an attacker spends turning and charging before the first shot
+const WINDUP = 0.24;   // short aim before a rapid volley
 
 export async function start() {
   const section = document.getElementById('arena');
   const hud = section.querySelector('.arena-hud');
   const platesHost = document.getElementById('hud-plates');
   const feedHost = document.getElementById('hud-feed');
+  const fleetCount = section.querySelector('[data-fleet-count]');
   const params = new URLSearchParams(location.search);
   const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.35 : 1;
   const timeScale = clamp(Number(params.get('timescale')) || 1, 0.05, 3);
@@ -93,6 +94,12 @@ export async function start() {
   // ---------- textures ----------
   const glowTex = radialTexture([[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']]);
   const ringTex = radialTexture([[0, 'rgba(255,255,255,0)'], [0.72, 'rgba(255,255,255,0)'], [0.86, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]);
+  const bulletNames = ['laser_xanh_4k.png', 'laser_hong_4k.png', 'dan_vet_lua_hong_4k.png', 'dan_sao_4k.png'];
+  const bulletTextures = await Promise.all(bulletNames.map(name => new THREE.TextureLoader().loadAsync(ASSET('bullets/' + name))));
+  for (const texture of bulletTextures) {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
   const bgTex = await new THREE.TextureLoader().loadAsync(ASSET('space-bg.webp'));
   bgTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -187,15 +194,6 @@ export async function start() {
   }
 
   // ---------- ships ----------
-  const manifest = await fetch(ASSET('models/manifest.json'), { cache: 'no-store' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-  async function makeShip(spec) {
-    let ship = buildShip(spec.key, spec.color);
-    if (manifest[spec.key]) {
-      try { ship = await loadModelShip(GLTFLoader, ASSET('models/' + manifest[spec.key]), ship); }
-      catch (error) { console.warn('crypto-arena: model failed, using procedural ship', spec.key, error); }
-    }
-    return ship;
-  }
   const flameGeo = new THREE.ConeGeometry(1, 1, 18, 1, true);
   flameGeo.rotateX(-Math.PI / 2); flameGeo.translate(0, 0, -0.5);    // base at nozzle, tip toward -Z
   function addFlames(group, engines, color, lite = false) {
@@ -244,11 +242,17 @@ export async function start() {
   const shieldGeo = new THREE.SphereGeometry(1, 64, 40);
 
   let teams = [];
-  let crowd = 1;   // hệ số k của layoutSlots cho số đội hiện tại
+  let crowd = 1;   // ship and maneuver scale for the active fleet
+  let arenaZoom = 0, targetArenaZoom = 0;
   const byId = new Map();
   const shipCache = new Map();
   async function syncTeams(list) {
-    const sorted = [...(list || [])].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+    const all = [...(list || [])].sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true }));
+    if (fleetCount) {
+      fleetCount.textContent = all.length > 10 ? `FLEET ${all.length} · MAX 10` : `FLEET ${all.length} / 10`;
+      fleetCount.classList.toggle('over-capacity', all.length > 10);
+    }
+    const sorted = all.slice(0, 10);
     if (sorted.map(t => t.id).join('|') === teams.map(t => t.id).join('|')) {
       sorted.forEach(t => { const x = byId.get(t.id); if (x) x.name = t.name; });
       return;
@@ -256,16 +260,19 @@ export async function start() {
     const next = [];
     const plan = layoutSlots(sorted.length);
     crowd = plan.k;
+    targetArenaZoom = clamp((1 / crowd - 1) * 5.5, -1.7, 4.2);
+    if (!teams.length) arenaZoom = targetArenaZoom;
+    const reservedSpecs = new Set(sorted.map(team => byId.get(team.id)?.spec.key).filter(Boolean));
     for (const [i, team] of sorted.entries()) {
       let t = byId.get(team.id);
       if (!t) {
-        const spec = SHIPS[i % SHIPS.length];
+        const activeSpecs = new Set(next.map(x => x.spec.key));
+        const spec = SHIPS.find(x => !reservedSpecs.has(x.key) && !activeSpecs.has(x.key)) || SHIPS[i % SHIPS.length];
         const ship = shipCache.get(team.id) || await makeShip(spec);
         shipCache.set(team.id, ship);
         t = createTeam(team, spec, ship, i, plan.slots[i]);
       }
-      t.name = team.name; t.index = i; t.base = plan.slots[i];
-      t.group.scale.setScalar(SHIP_SCALE * crowd);
+      t.name = team.name; t.index = i;
       next.push(t);
     }
     for (const old of teams) if (!next.includes(old)) scene.remove(old.group);
@@ -275,10 +282,12 @@ export async function start() {
     buildPlates();
   }
 
+  async function makeShip(spec) { return buildShip(spec.key, spec.color); }
+
   function createTeam(team, spec, ship, i, base) {
     const group = new THREE.Group();
     group.add(ship.group);
-    group.scale.setScalar(SHIP_SCALE);
+    group.scale.setScalar(SHIP_SCALE * crowd);
     const flames = addFlames(ship.group, ship.engines, spec.color);
     const glow = new THREE.PointLight(spec.color, 2.5, 5, 1.6); glow.position.set(0, -0.8, 0); group.add(glow);
     const shield = new THREE.Mesh(shieldGeo, shieldMat(spec.color));
@@ -287,22 +296,87 @@ export async function start() {
     group.add(shield);
     group.position.copy(base);
     scene.add(group);
-    return { id: team.id, name: team.name, spec, ship, group, flames, glow, shieldMesh: shield, base, index: i,
-      phase: i * 2.1, off: V(), offV: V(), goal: V(), face: null, nextIdle: 1 + i * 1.4, busyUntil: 0,
+    return { id: team.id, name: team.name, spec, ship, group, flames, glow, shieldMesh: shield,
+      base: base.clone(), index: i, navOverride: null, route: null, routeSector: i % 12,
+      phase: i * 2.1, off: V(), offV: V(), goal: V(), face: null, nextIdle: 10 + i * 1.4, busyUntil: 0,
       head: new THREE.Quaternion(), bank: 0, spin: 0, vel: V(), last: base.clone(), flash: 0, recoil: 0, recoilAt: 0,
       shield: null, plate: null };
   }
 
   // ---------- motion ----------
   const UP = V(0, 1, 0), Z = V(0, 0, 1), mtx = new THREE.Matrix4(), qWant = new THREE.Quaternion(), qBank = new THREE.Quaternion(), qInv = new THREE.Quaternion();
+  const routeRay = V(), routePoint = V();
   const roll = team => { if (!team.spin) team.spin = TAU; };
-  function steer(team, t, dt) {
+  // Independent routes sample all 12 screen sectors, including the centre.
+  // A four-point Catmull–Rom segment preserves its tangent when the next one begins.
+  function screenWaypoint(x, y, depth) {
+    routeRay.set(x, y, 0.5).unproject(camera).sub(camera.position);
+    return camera.position.clone().addScaledVector(routeRay, (depth - camera.position.z) / routeRay.z);
+  }
+  function chooseWaypoint(team, from) {
+    const fromScreen = from.clone().project(camera);
+    let best = null, bestScore = -Infinity;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const jump = [5, 7, 11][Math.floor(Math.random() * 3)];
+      const sector = (team.routeSector + jump + attempt * 5) % 12;
+      const x = -0.6 + (sector % 4) * 0.4 + rand(-0.11, 0.11);
+      const y = 0.45 - Math.floor(sector / 4) * 0.45 + rand(-0.07, 0.07);
+      const travel = Math.hypot(x - fromScreen.x, y - fromScreen.y);
+      let clearance = 2;
+      for (const other of teams) {
+        if (other === team) continue;
+        const p = (other.route?.to || other.group.position).clone().project(camera);
+        clearance = Math.min(clearance, Math.hypot(x - p.x, y - p.y));
+      }
+      const score = Math.min(travel, 1.4) + Math.min(clearance, 0.6) * 0.8 + rand(0, 0.2);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { sector, point: screenWaypoint(x, y, rand(-11, -2.5)) };
+      }
+      if (travel > 0.6 && clearance > 0.3) break;
+    }
+    team.routeSector = best.sector;
+    return best.point;
+  }
+  function makeRoute(team) {
+    const from = team.base.clone();
+    const to = chooseWaypoint(team, from);
+    const next = chooseWaypoint(team, to);
+    const prev = from.clone().addScaledVector(to.clone().sub(from), -0.45);
+    const route = { prev, from, to, next, elapsed: 0, duration: 0, curve: null };
+    team.route = route;
+    setRouteCurve(route);
+  }
+  function setRouteCurve(route) {
+    route.curve = new THREE.CatmullRomCurve3([route.prev, route.from, route.to, route.next], false, 'centripetal');
+    route.duration = clamp(route.from.distanceTo(route.to) / rand(3.2, 4.2), 2.8, 7.5);
+    route.elapsed = 0;
+  }
+  function advanceRoute(team, dt) {
+    if (!team.route) makeRoute(team);
+    const route = team.route;
+    route.elapsed = Math.min(route.duration, route.elapsed + dt * motion);
+    route.curve.getPoint((1 + route.elapsed / route.duration) / 3, routePoint);
+    if (route.elapsed >= route.duration) {
+      route.prev = route.from;
+      route.from = route.to;
+      route.to = route.next;
+      route.next = chooseWaypoint(team, route.to);
+      setRouteCurve(route);
+    }
+    return routePoint;
+  }
+  function steer(team, t, dt, travelDt = dt) {
+    const settle = 1 - Math.exp(-travelDt * 2.8);
+    const shipScale = SHIP_SCALE * crowd;
+    team.group.scale.setScalar(THREE.MathUtils.lerp(team.group.scale.x, shipScale, settle));
+    const waypointOnRoute = advanceRoute(team, travelDt);
+    const waypoint = team.navOverride && t < team.navOverride.until ? team.navOverride.point : waypointOnRoute;
+    if (team.navOverride && t >= team.navOverride.until) team.navOverride = null;
+    team.base.lerp(waypoint, 1 - Math.exp(-travelDt * 4.5));
     if (t >= team.nextIdle && t >= team.busyUntil) {
-      const rivals = teams.filter(x => x !== team);
-      if (rivals.length) team.face = rivals[Math.floor(Math.random() * rivals.length)];
-      team.goal.set(rand(-1.4, 1.4), rand(-0.55, 0.65), rand(-1.6, 1.8)).multiplyScalar(crowd);
-      if (Math.random() < 0.25) roll(team);
-      team.nextIdle = t + rand(4.5, 8.5);
+      roll(team);
+      team.nextIdle = t + rand(11, 17);
     }
     if (team.busyUntil && t >= team.busyUntil) { team.busyUntil = 0; team.goal.set(0, 0, 0); team.nextIdle = t + rand(1.2, 2.6); }
     // under-damped spring toward the goal: overshoots a little, like a pilot correcting
@@ -312,31 +386,30 @@ export async function start() {
     const k = t * motion + team.phase;
     const pos = team.group.position;
     pos.copy(team.base).add(team.off);
-    const wob = motion * crowd;
-    pos.x += 0.28 * Math.sin(k * 0.41) * wob; pos.y += 0.16 * Math.sin(k * 0.57 + 0.7) * wob; pos.z += 0.35 * Math.sin(k * 0.33 + 2.1) * wob;
     if (team.recoilAt && t >= team.recoilAt) { team.recoil = 1; team.recoilAt = 0; }
     team.recoil = Math.max(0, team.recoil - dt * 2.2);
-    team.vel.copy(pos).sub(team.last).divideScalar(Math.max(dt, 1e-4)); team.last.copy(pos);
+    team.vel.copy(pos).sub(team.last).divideScalar(Math.max(travelDt, 1e-4)); team.last.copy(pos);
 
-    // heading: turn the nose toward the current rival; bank into the turn; barrel roll on demand
-    // aim at the rival but bias toward the camera, so duels read in three-quarter view instead of edge-on
-    const target = team.face ? tmpC.copy(team.face.group.position).add(FACE_BIAS) : tmpC.set(0, 0, 10);
+    // Follow the flight tangent, with a gentle camera bias; aim at the victim during combat.
+    const target = team.busyUntil > t && team.face
+      ? tmpC.copy(team.face.group.position).add(FACE_BIAS)
+      : tmpC.copy(pos).addScaledVector(tmpA.copy(team.vel).normalize(), 4).addScaledVector(FACE_BIAS, 0.25);
     mtx.lookAt(target, pos, UP);
     qWant.setFromRotationMatrix(mtx);
-    team.head.slerp(qWant, 1 - Math.exp(-dt * 2.4));
+    team.head.slerp(qWant, 1 - Math.exp(-travelDt * 2.4));
     qInv.copy(team.head).invert();
     tmpA.copy(target).sub(pos).applyQuaternion(qInv);
     const yawErr = Math.atan2(tmpA.x, tmpA.z);
     tmpB.copy(team.vel).applyQuaternion(qInv);
     const bankWant = clamp(-yawErr * 0.85 - tmpB.x * 0.12, -0.95, 0.95) + Math.sin(k * 0.7) * 0.05 * motion;
-    team.bank += (bankWant - team.bank) * Math.min(1, dt * 3);
+    team.bank += (bankWant - team.bank) * Math.min(1, travelDt * 3);
     if (team.spin > 0) team.spin = Math.max(0, team.spin - dt * TAU / 0.95);
     qBank.setFromAxisAngle(Z, team.bank + (team.spin ? TAU - team.spin : 0));
     team.group.quaternion.copy(team.head).multiply(qBank);
     team.group.position.addScaledVector(tmpA.set(0, 0, 1).applyQuaternion(team.head), -team.recoil * 0.35);
 
     // engine flames stretch with throttle; hull flashes red when hit
-    const throttle = 0.6 + clamp(team.offV.length() * 0.3, 0, 0.9) + team.recoil * 0.4;
+    const throttle = 0.6 + clamp(team.vel.length() * 0.05 + team.offV.length() * 0.2, 0, 0.9) + team.recoil * 0.4;
     team.flames.forEach((f, i) => { f.scale.z = (0.75 + 0.18 * Math.sin(t * 31 + i * 2)) * throttle; });
     team.flash = Math.max(0, team.flash - dt * 2.2);
     const hull = team.ship.mats.hull;
@@ -359,30 +432,80 @@ export async function start() {
 
   // ---------- combat ----------
   const bolts = [];
-  const boltCore = new THREE.CylinderGeometry(0.05, 0.05, 1, 8); boltCore.rotateX(Math.PI / 2);
-  const boltGlow = new THREE.CylinderGeometry(0.17, 0.06, 1, 10); boltGlow.rotateX(Math.PI / 2);
-  const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(4), toneMapped: false });
+  const boltCore = new THREE.CylinderGeometry(0.007, 0.007, 0.68, 8); boltCore.rotateX(Math.PI / 2);
+  const boltGlow = new THREE.CylinderGeometry(0.021, 0.01, 0.68, 8); boltGlow.rotateX(Math.PI / 2);
+  const boltTip = new THREE.SphereGeometry(0.014, 10, 8);
+  const streakGeometry = {};
+  for (const style of ['blue', 'pink', 'flame']) {
+    const a = style === 'flame' ? new THREE.PlaneGeometry(0.07, 0.68) : new THREE.PlaneGeometry(0.68, 0.07);
+    if (style === 'flame') a.rotateX(Math.PI / 2); else a.rotateY(-Math.PI / 2);
+    const b = a.clone(); b.rotateZ(Math.PI / 2);
+    streakGeometry[style] = [a, b];
+  }
+  const streakMaps = { blue: bulletTextures[0], pink: bulletTextures[1], flame: bulletTextures[2] };
+  const weaponMaterials = new Map();
+  function weaponMaterial(spec, style) {
+    const id = spec.key + ':' + style;
+    if (!weaponMaterials.has(id)) weaponMaterials.set(id, {
+      core: new THREE.MeshBasicMaterial({ color: new THREE.Color(spec.color).multiplyScalar(2.2), toneMapped: false }),
+      glow: new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.3,
+        blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      streak: new THREE.MeshBasicMaterial({ map: streakMaps[style], color: style === 'flame' ? spec.color : 0xffffff,
+        transparent: true, opacity: 0.58, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        depthWrite: false, toneMapped: false }),
+    });
+    return weaponMaterials.get(id);
+  }
   const flashes = [];
+  const smoke = [];
+  function puff(pos, count) {
+    for (let i = 0; i < count; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xa3acb8,
+        transparent: true, opacity: 0.24, depthWrite: false, fog: true }));
+      sp.position.copy(pos).add(V(rand(-0.13, 0.13), rand(-0.13, 0.13), rand(-0.13, 0.13)));
+      sp.scale.setScalar(rand(0.24, 0.39)); scene.add(sp);
+      smoke.push({ sp, drift: V(rand(-0.22, 0.22), rand(0.22, 0.5), rand(-0.2, 0.2)),
+        life: rand(0.85, 1.35), age: 0, size: sp.scale.x });
+    }
+  }
+  function updateSmoke(dt) {
+    for (let i = smoke.length - 1; i >= 0; i--) {
+      const s = smoke[i]; s.age += dt;
+      if (s.age >= s.life) { scene.remove(s.sp); s.sp.material.dispose(); smoke.splice(i, 1); continue; }
+      const u = s.age / s.life;
+      s.sp.position.addScaledVector(s.drift, dt);
+      s.sp.scale.setScalar(s.size * (1 + u * 2.1));
+      s.sp.material.opacity = 0.24 * (1 - u) * (1 - u);
+    }
+  }
 
   function fireVolley(attacker, victim, task, t) {
-    const d = tmpA.copy(victim.base).sub(attacker.base), dist = d.length() || 1;
+    const d = tmpA.copy(victim.group.position).sub(attacker.group.position), dist = d.length() || 1;
     d.divideScalar(dist);
     const run = Math.min(3.2 * crowd, dist * 0.3);
-    attacker.face = victim; attacker.busyUntil = t + WINDUP + 1.8;
+    attacker.face = victim; attacker.busyUntil = t + WINDUP + 1.45;
     attacker.goal.set(d.x * run, d.y * run + 0.35, d.z * run + 0.6);
     if (Math.random() < 0.35) roll(attacker);
     attacker.recoilAt = t + WINDUP;
-    victim.face = attacker; victim.busyUntil = Math.max(victim.busyUntil, t + WINDUP + 2);
+    victim.face = attacker; victim.busyUntil = Math.max(victim.busyUntil, t + WINDUP + 1.6);
     victim.goal.set(-d.x * 0.5, 0.2, 0.4);
-    const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(attacker.spec.color).multiplyScalar(3), transparent: true,
-      opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 12; i++) {
+      const star = i === 2 || i === 6 || i === 10;
+      const style = Math.random() < 0.16 ? ['blue', 'pink', 'flame'][Math.floor(Math.random() * 3)] : attacker.spec.weapon;
+      const mat = weaponMaterial(attacker.spec, style);
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(boltCore, coreMat), new THREE.Mesh(boltGlow, glowMat));
+      g.add(new THREE.Mesh(boltCore, mat.core), new THREE.Mesh(boltGlow, mat.glow), new THREE.Mesh(boltTip, mat.core),
+        new THREE.Mesh(streakGeometry[style][0], mat.streak), new THREE.Mesh(streakGeometry[style][1], mat.streak));
+      if (star) {
+        const starSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: bulletTextures[3], color: attacker.spec.color,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        starSprite.scale.set(0.42, 0.42, 1);
+        g.add(starSprite);
+      }
       g.visible = false;
       scene.add(g);
-      bolts.push({ g, from: attacker, to: victim, task, t0: t + WINDUP + i * 0.1, dur: rand(0.75, 0.95), first: i === 0,
-        bend: rand(-1, 1), lift: rand(0.4, 1.4), spread: V(rand(-0.4, 0.4), rand(-0.25, 0.25), rand(-0.4, 0.4)) });
+      bolts.push({ g, from: attacker, to: victim, task, star, t0: t + WINDUP + i * 0.055, dur: clamp(dist / rand(55, 70), 0.14, 0.27), first: i === 0,
+        bend: rand(-0.35, 0.35), lift: rand(0.12, 0.4), spread: V(rand(-0.24, 0.24), rand(-0.12, 0.12), rand(-0.24, 0.24)) });
     }
     floatText(attacker, '+1 ATK', attacker.spec.css, t + WINDUP, 0);
   }
@@ -403,17 +526,20 @@ export async function start() {
       const b = bolts[i];
       const u = (t - b.t0) / b.dur;
       if (u < 0) continue;
-      if (!b.g.visible) { b.g.visible = true; boltPath(b, 0, P); flash(P, b.from.spec.color, 0.7, 0.2); }
-      if (u >= 1) { boltPath(b, 1, P); impact(b, P, t); scene.remove(b.g); bolts.splice(i, 1); continue; }
+      if (!b.g.visible) { b.g.visible = true; boltPath(b, 0, P); flash(P, b.from.spec.color, 0.22, 0.1);
+        document.dispatchEvent(new CustomEvent('arena-combat-shot', { detail: { first: b.first } }));
+      }
+      if (u >= 1) { boltPath(b, 1, P); impact(b, P, t); scene.remove(b.g); if (b.star) b.g.children.find(child => child.isSprite)?.material.dispose(); bolts.splice(i, 1); continue; }
       const uu = u * 0.85 + ease(u) * 0.15;
       boltPath(b, uu, P); boltPath(b, Math.min(1, uu + 0.02), Q);
       b.g.position.copy(P); b.g.lookAt(Q);
-      b.g.scale.set(1, 1, 1.6);
+      b.g.scale.setScalar(1);
     }
   }
 
-  function flash(pos, color, size, life) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(color).multiplyScalar(1.6), transparent: true,
+  function flash(pos, color, size, life, star = false) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: star ? bulletTextures[3] : glowTex,
+      color: new THREE.Color(color).multiplyScalar(star ? 0.8 : 1.6), transparent: true,
       blending: THREE.AdditiveBlending, depthWrite: false }));
     sp.position.copy(pos); scene.add(sp);
     flashes.push({ sp, size, life, age: 0, kind: 'flash' });
@@ -437,24 +563,26 @@ export async function start() {
 
   let shake = 0;
   function impact(b, pos, t) {
+    document.dispatchEvent(new CustomEvent('arena-combat-hit', { detail: { strong: b.first } }));
     const victim = b.to, color = new THREE.Color(b.from.spec.color);
     const warm = new THREE.Color(0xffc88a);
-    for (let i = 0; i < (b.first ? 70 : 22); i++) {
-      const dir = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(2, b.first ? 11 : 6));
-      particles.spawn(pos, dir, (Math.random() < 0.5 ? color : warm).clone().multiplyScalar(2.5), rand(0.05, 0.14), rand(0.4, 1.0), 0.06);
+    for (let i = 0; i < (b.first ? 28 : 5); i++) {
+      const dir = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1, b.first ? 5 : 2.5));
+      particles.spawn(pos, dir, (Math.random() < 0.5 ? color : warm).clone().multiplyScalar(2.1), rand(0.018, 0.055), rand(0.2, 0.55), 0.04);
     }
-    flash(pos, b.from.spec.color, b.first ? 2.6 : 1.2, b.first ? 0.45 : 0.25);
-    if (b.first) shock(pos, 5.5);
-    victim.flash = Math.min(1, victim.flash + (b.first ? 1 : 0.35));
+    flash(pos, b.from.spec.color, b.first ? 0.65 : b.star ? 0.38 : 0.24, b.first ? 0.24 : 0.12, b.first || b.star);
+    if (b.first) { shock(pos, 2.1); puff(pos, 6); }
+    else if (Math.random() < 0.35) puff(pos, 1);
+    victim.flash = Math.min(1, victim.flash + (b.first ? 0.65 : 0.08));
     if (victim.shield) {
       const local = victim.shieldMesh.worldToLocal(pos.clone()).normalize();
       const slot = victim.shield.hits++ % 4;
       victim.shieldMesh.material.uniforms.uHits.value[slot].set(local.x, local.y, local.z, t - victim.shield.t0);
     }
     const push = tmpA.copy(pos).sub(b.from.group.position).normalize();
-    victim.offV.addScaledVector(push, b.first ? 4.5 : 1.5);
+    victim.offV.addScaledVector(push, b.first ? 2.8 : 0.15);
     if (b.first) {
-      shake = Math.max(shake, 0.35 * motion);
+      shake = Math.max(shake, 0.14 * motion);
       const side = Math.random() < 0.5 ? -1 : 1;
       victim.goal.set(-push.z * 1.3 * side, 0.6 * side, push.x * 0.8 + 0.5);
       if (Math.random() < 0.5) roll(victim);
@@ -523,6 +651,7 @@ export async function start() {
       el.style.setProperty('--rgb', `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`);
       el.innerHTML = `<span class="plate-rank"><img class="plate-crown" src="${ASSET('crown.png')}" alt=""><span class="plate-pos">#-</span></span><b class="plate-name"></b><span class="plate-shield" aria-hidden="true">⬡</span>`;
       el.querySelector('.plate-name').textContent = team.name;
+      window.updateShipHealth(el, snapshot?.health?.[team.id], snapshot?.game?.round);
       team.plate = el;
       platesHost.appendChild(el);
     }
@@ -542,19 +671,25 @@ export async function start() {
       el.classList.toggle('leader', rank === 0 && row.total > 0);
     }
   }
-  document.addEventListener('checker-impact', () => updatePlates());
+  const pendingPlateBatches = new Set();
+  document.addEventListener('checker-impact', e => {
+    pendingPlateBatches.delete(e.detail?.id);
+    if (!pendingPlateBatches.size) updatePlates();
+  });
   const roundChip = section.querySelector('.hud-round');
   function placePlates() {
     const base = section.getBoundingClientRect(), r = roundChip ? roundChip.getBoundingClientRect() : null;
+    const plateScale = clamp(Math.min(section.clientWidth / 1600, section.clientHeight / 900) *
+      Math.sqrt(4 / Math.max(4, teams.length)), 0.48, 1);
     for (const team of teams) {
       if (!team.plate) continue;
       const lift = Math.max(team.ship.size.y * 0.9, 0.75) * SHIP_SCALE * crowd;
       let s = toScreen(tmpA.copy(team.group.position).add(tmpB.set(0, lift + 0.3, 0)));
       const pw = team.plate.offsetWidth || 120;
-      if (r && s.x + pw / 2 > r.left - base.left && s.x - pw / 2 < r.right - base.left && s.y - 30 < r.bottom - base.top + 8) {
+      if (r && s.x + pw * plateScale / 2 > r.left - base.left && s.x - pw * plateScale / 2 < r.right - base.left && s.y - 30 * plateScale < r.bottom - base.top + 8) {
         s = toScreen(tmpA.copy(team.group.position).add(tmpB.set(0, -lift - 0.9, 0)));
       }
-      team.plate.style.transform = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0) translate(-50%,-100%)`;
+      team.plate.style.transform = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0) scale(${plateScale.toFixed(3)}) translate(-50%,-100%)`;
       team.plate.classList.toggle('shielded', !!team.shield);
     }
   }
@@ -570,14 +705,14 @@ export async function start() {
     while (feedHost.children.length > 2) feedHost.lastChild.remove();
   }
 
-  const checkerBoss = await createCheckerBoss(scene, camera, hud, section, glowTex, (team, delta, t, color, pos) => {
+  const checkerBoss = await createCheckerBoss(scene, camera, hud, section, glowTex, (team, delta, t, color, pos, failed) => {
     shake = Math.max(shake, .16);
-    flash(pos, color, delta < 0 ? .85 : .65, .28);
-    team.flash = Math.max(team.flash, delta < 0 ? .45 : .2);
-    team.offV.y -= delta < 0 ? 1.8 : .65;
+    flash(pos, color, failed ? .85 : .65, .28);
+    team.flash = Math.max(team.flash, failed ? .45 : .2);
+    team.offV.y -= failed ? 1.8 : .65;
     const value = Math.abs(delta).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-    floatText(team, `${delta > 0 ? '+' : '−'}${value} SLA`, delta > 0 ? '#67ceff' : '#ff6677', t, 0);
-    feed(`<span class="feed-icon">☠</span><b>BOSS</b> <span class="feed-dim">checker →</span> ${chip(team)}<span class="feed-pts"><em class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${value} SLA</em></span>`, 'checker');
+    floatText(team, `${failed && delta === 0 ? '0 SLA · KHÔNG CỘNG' : `${delta > 0 ? '+' : '−'}${value} SLA`}`, !failed && delta >= 0 ? '#67ceff' : '#ff6677', t, 0);
+    feed(`<span class="feed-icon">☠</span><b>BOSS</b> <span class="feed-dim">checker →</span> ${chip(team)}<span class="feed-pts"><em class="${!failed && delta >= 0 ? 'up' : 'down'}">${failed && delta === 0 ? '0 SLA · KHÔNG CỘNG' : `${delta > 0 ? '+' : '−'}${value} SLA`}</em></span>`, 'checker');
   });
 
   // ---------- events ----------
@@ -586,16 +721,21 @@ export async function start() {
   async function ingest(state) {
     snapshot = state;
     await syncTeams(state.teams || []);
+    for (const team of teams) window.updateShipHealth(team.plate, state.health?.[team.id], state.game?.round);
     const checker = [...(state.checker || [])].sort((a, b) => a.id - b.id);
     if (checker.length && checker[checker.length - 1].id < lastChecker) lastChecker = 0;
     const freshChecker = checker.filter(c => c.id > lastChecker);
     if (checker.length) lastChecker = Math.max(lastChecker, checker[checker.length - 1].id);
     if (freshChecker.length && !document.hidden) {
-      queue.unshift({ type: 'checker', id: freshChecker[freshChecker.length - 1].id,
-        hits: freshChecker.map(c => ({ team: c.team_id, delta: c.delta })) });
-      nextEventAt = 0;
-      // Plates are refreshed by checker-impact after every beam in this batch lands.
-    } else updatePlates();
+      const batches = new Map();
+      for (const hit of freshChecker) {
+        const id = hit.batchId ?? hit.id;
+        if (!batches.has(id)) batches.set(id, []);
+        batches.get(id).push({team:hit.team_id, delta:hit.delta, failed:hit.failed});
+      }
+      for (const [id, hits] of batches) {pendingPlateBatches.add(id);queue.push({type:'checker',id,hits});}
+      // Each complete tick is one batch; both colors share one launch timestamp.
+    } else if (!pendingPlateBatches.size) updatePlates();
     const captures = [...(state.captures || [])].sort((a, b) => a.id - b.id);
     const defenses = [...(state.defenses || [])].sort((a, b) => a.id - b.id);
     const maxCap = captures.length ? captures[captures.length - 1].id : 0;
@@ -618,7 +758,7 @@ export async function start() {
   }
   function runEvent(ev, t) {
     if (ev.type === 'checker') {
-      checkerBoss.strike(ev.hits.map(h => ({ team: byId.get(h.team), delta: h.delta })).filter(h => h.team), t, ev.id);
+      checkerBoss.strike(ev.hits.map(h => ({ team: byId.get(h.team), delta: h.delta, failed:h.failed })).filter(h => h.team), t, ev.id);
     } else if (ev.type === 'attack') {
       const a = byId.get(ev.attacker), v = byId.get(ev.victim);
       if (!a || !v || a === v) return;
@@ -661,7 +801,8 @@ export async function start() {
   });
   section.addEventListener('pointerleave', () => { mouse.tx = 0; mouse.ty = 0; });
 
-  await syncTeams([{ id: 'team1', name: 'Team 01' }, { id: 'team2', name: 'Team 02' }, { id: 'team3', name: 'Team 03' }]);
+  await syncTeams(window.cryptoRangeState?.teams ||
+    [{ id: '1', name: 'Team 01' }, { id: '2', name: 'Team 02' }, { id: '3', name: 'Team 03' }, { id: '4', name: 'Team 04' }]);
   if (window.cryptoRangeState) await ingest(window.cryptoRangeState);
   new ResizeObserver(resize).observe(section);
   resize();
@@ -682,21 +823,25 @@ export async function start() {
 
   let last = performance.now();
   function frame(now) {
-    const dt = Math.min(dtMax, (now - last) / 1000) * timeScale;
+    const elapsed = Math.max(0, (now - last) / 1000) * timeScale;
+    const dt = Math.min(dtMax, elapsed);
+    const travelDt = Math.min(0.25, elapsed);
     adapt(now - last);
     last = now;
     clock += dt;
     const t = clock;
     mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 2); mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 2);
     shake *= Math.pow(0.03, dt);
+    arenaZoom += (targetArenaZoom - arenaZoom) * (1 - Math.exp(-dt * 2.5));
     camera.position.set(CAM.x + (Math.sin(t * 0.07) * 1.1 + mouse.x * 0.9) * motion + rand(-shake, shake),
-      CAM.y + (Math.sin(t * 0.05 + 1) * 0.4 - mouse.y * 0.45) * motion + rand(-shake, shake), CAM.z + Math.sin(t * 0.04) * 0.6 * motion);
+      CAM.y + (Math.sin(t * 0.05 + 1) * 0.4 - mouse.y * 0.45) * motion + rand(-shake, shake), CAM.z + arenaZoom + Math.sin(t * 0.04) * 0.6 * motion);
     camera.lookAt(LOOK);
+    camera.updateMatrixWorld();
 
     if (queue.length && t >= nextEventAt) {
       const ev = queue.shift();
       runEvent(ev, t);
-      nextEventAt = t + (ev.type === 'attack' ? 1.1 : ev.type === 'checker' ? .5 / 1.3 : .5);
+      nextEventAt = t + (ev.type === 'attack' ? 1.1 : ev.type === 'checker' ? .5 / (1.3 * 1.3) : .5);
     }
     updateWarp(dt);
     for (const d of dust) { d.position.x += d.userData.vx * dt; if (d.position.x > 34) d.position.x = -34; if (d.position.x < -34) d.position.x = 34; }
@@ -706,10 +851,11 @@ export async function start() {
       f.g.rotation.z = Math.sin(t * 0.6 + f.bob) * 0.12;
       if (Math.abs(f.g.position.x) > 50) respawnFleet(f, false);
     }
-    for (const team of teams) { steer(team, t, dt); updateShield(team, t); }
-    checkerBoss.update(t, dt, teams);
+    for (const team of teams) { steer(team, t, dt, travelDt); updateShield(team, t); }
+    checkerBoss.update(t, travelDt, teams);
     updateBolts(t);
     updateFlashes(dt);
+    updateSmoke(dt);
     particles.update(dt);
     composer.render();
     placePlates();
@@ -721,7 +867,15 @@ export async function start() {
   const bench = (n = 30) => { const gl = renderer.getContext(), px = new Uint8Array(4); composer.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const t0 = performance.now(); for (let i = 0; i < n; i++) { for (const team of teams) steer(team, clock, 1 / 60); particles.update(1 / 60); composer.render(); }
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t0) / n; };
-  window.cryptoArena = { mode: '3d', simulate, simulateChecker, queue, scene, camera, CAM, LOOK, bench, renderer, composer, bloom, resize, teams: () => teams, boss: checkerBoss.group };
+  window.cryptoArena = { mode: '3d', simulate, simulateChecker, queue, scene, camera, CAM, LOOK, bench, renderer, composer, bloom, resize,
+    teams: () => teams,
+    boss: checkerBoss.group, coordinates: ARENA_COORDS,
+    setWaypoint(teamId, radius, azimuth, height = 0) {
+      const team = byId.get(String(teamId));
+      if (!team) return false;
+      team.navOverride = { point: ARENA_COORDS.cylindrical(clamp(radius, 0, 12), azimuth, clamp(height, -5, 6)), until: clock + 5 };
+      return true;
+    } };
 }
 
 // ---------- helpers ----------

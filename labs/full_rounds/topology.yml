@@ -1,17 +1,15 @@
-name: meko-boutique-full-rounds
-# Sandbox Definition cho CyberRangeCZ: ba đội Kali độc lập trên một LAN, một router gateway.
-# Mỗi đội chạy một bản Meko Boutique riêng và có thể truy cập HTTP chéo đội để tấn công.
-# Máy checker chạy agent do ForcAD gọi từ bên ngoài qua SSH quản trị.
+name: mekodatactf-full-rounds-10vm
 hosts:
-  - name: team1
-    base_box: {image: kali, mgmt_user: debian}
-    flavor: standard.kali
-  - name: team2
-    base_box: {image: kali, mgmt_user: debian}
-    flavor: standard.kali
-  - name: team3
-    base_box: {image: kali, mgmt_user: debian}
-    flavor: standard.kali
+  - {name: team1, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team2, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team3, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team4, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team5, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team6, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team7, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team8, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team9, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
+  - {name: team10, base_box: {image: kali, mgmt_user: debian}, flavor: standard.kali}
   - name: checker
     base_box: {image: debian-12-x86_64, mgmt_user: debian}
     flavor: standard.small
@@ -30,9 +28,16 @@ net_mappings:
   - {host: team1, network: meko-lan, ip: 10.90.0.11}
   - {host: team2, network: meko-lan, ip: 10.90.0.12}
   - {host: team3, network: meko-lan, ip: 10.90.0.13}
+  - {host: team4, network: meko-lan, ip: 10.90.0.14}
+  - {host: team5, network: meko-lan, ip: 10.90.0.15}
+  - {host: team6, network: meko-lan, ip: 10.90.0.16}
+  - {host: team7, network: meko-lan, ip: 10.90.0.17}
+  - {host: team8, network: meko-lan, ip: 10.90.0.18}
+  - {host: team9, network: meko-lan, ip: 10.90.0.19}
+  - {host: team10, network: meko-lan, ip: 10.90.0.20}
   - {host: checker, network: meko-lan, ip: 10.90.0.30}
 router_mappings:
   - {router: gateway, network: meko-lan, ip: 10.90.0.1}
 groups:
-  - name: meko-teams
-    nodes: [team1, team2, team3]
+  - name: mekoteams
+    nodes: [team1, team2, team3, team4, team5, team6, team7, team8, team9, team10]

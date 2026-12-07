@@ -5,7 +5,7 @@ from flask import abort, redirect, request, session, url_for
 from models import Catalog, Shop
 from models.flags import is_competition_flag
 from lifecycle import track
-from .common import page, patched, user_required
+from .common import page, user_required
 
 
 def register(app):
@@ -59,7 +59,7 @@ def register(app):
         # Lọc bộ sưu tập theo tên.
         q = request.args.get("q", "")[:160]
         with Catalog() as catalog:
-            rows = catalog.search(q, patched("collections"))
+            rows = catalog.search(q)
         return page("Tìm bộ sưu tập", collections=rows, q=q, searched=True)
 
 

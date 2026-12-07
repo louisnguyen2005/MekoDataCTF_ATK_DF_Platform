@@ -40,11 +40,17 @@ def process_rpc(path, config=None):
             return
         if not 0 < float(data['expires']) - time.time() <= 45:
             return
-        if (data['payload']['ip'] not in {team['ip'] for team in config['teams']}
-                or data['payload']['task'] not in config['tasks']):
+        payload = data['payload']
+        if (not isinstance(payload, dict)
+                or payload.get('action') not in ('check', 'put', 'get', 'prune', 'reset')
+                or payload.get('ip') not in {team['ip'] for team in config['teams']}
+                or payload.get('task') not in config['tasks']):
             raise ValueError('Invalid action/team')
+        if payload['action'] in ('put', 'get') and not all(
+                isinstance(payload.get(field), str) for field in ('key', 'locator', 'flag')):
+            raise ValueError('Invalid checker flag data')
         proc = subprocess.run(labconfig.ssh(config, config['checker_host'], config.get('agent_command', AGENT_COMMAND)),
-                              input=json.dumps(data['payload']), text=True, capture_output=True,
+                              input=json.dumps(payload), text=True, capture_output=True,
                               timeout=config.get('agent_timeout', AGENT_TIMEOUT), cwd=labconfig.WORKSPACE,
                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         if proc.returncode:

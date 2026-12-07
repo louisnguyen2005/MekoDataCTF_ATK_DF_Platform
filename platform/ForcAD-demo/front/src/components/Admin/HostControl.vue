@@ -64,6 +64,42 @@
             </div>
         </div>
 
+        <div v-if="!offline && loaded" class="recovery">
+            <div class="recovery-head">
+                <div>
+                    <h3>Khôi phục source theo phiên bản</h3>
+                    <p>Lịch sử được lưu riêng trên VM đội. Chọn đúng đội và dịch vụ trước khi khôi phục.</p>
+                </div>
+                <div class="recovery-controls">
+                    <label>Đội
+                        <select v-model="recoveryTeam" @change="clearVersions">
+                            <option v-for="n in 10" :key="n" :value="`team${n}`">team{{ n }}</option>
+                        </select>
+                    </label>
+                    <label>Dịch vụ
+                        <select v-model="recoveryGroup" @change="clearVersions">
+                            <option value="web">Web</option>
+                            <option value="curveball">Curveball</option>
+                            <option value="padding_oracle">Padding Oracle</option>
+                            <option value="rsa_broadcast">RSA Broadcast</option>
+                            <option value="pwnrev">Pwn/Rev</option>
+                        </select>
+                    </label>
+                    <button class="btn" :disabled="recoveryBusy || busy" @click="loadVersions">Tải lịch sử</button>
+                    <button class="btn" :disabled="recoveryBusy || busy" @click="takeSnapshot">Lưu bản hiện tại</button>
+                </div>
+            </div>
+            <p v-if="recoveryError" class="host-error" role="alert">{{ recoveryError }}</p>
+            <p v-if="recoveryMessage" class="recovery-message">{{ recoveryMessage }}</p>
+            <div v-if="recoveryVersions !== null" class="recovery-list">
+                <p v-if="!recoveryVersions.length">Chưa có phiên bản. Kiểm tra agent trên VM đội.</p>
+                <div v-for="row in recoveryVersions" :key="row.id" class="recovery-row">
+                    <span><b>{{ row.id.slice(0, 12) }}</b><small>{{ formatTime(row.at) }} · {{ row.files }} file · {{ Math.round(row.bytes / 1024) }} KiB</small></span>
+                    <button class="btn" :disabled="recoveryBusy || busy" @click="restoreVersion(row.id)">Khôi phục</button>
+                </div>
+            </div>
+        </div>
+
         <details v-if="!offline && gatewayOn && gatewayPorts.length" class="host-log">
             <summary>Cổng gateway trung gian ({{ gatewayPorts.length }} dịch vụ VM)</summary>
             <pre>{{ gatewayPorts.map(p => p.url + '  ->  ' + p.target).join('\n') }}</pre>
@@ -85,6 +121,12 @@ export default {
             error: null,
             sending: false,
             timer: null,
+            recoveryTeam: 'team1',
+            recoveryGroup: 'web',
+            recoveryVersions: null,
+            recoveryBusy: false,
+            recoveryError: null,
+            recoveryMessage: null,
         };
     },
 
@@ -160,6 +202,53 @@ export default {
     },
 
     methods: {
+        clearVersions: function () {
+            this.recoveryVersions = null;
+            this.recoveryError = null;
+            this.recoveryMessage = null;
+        },
+        formatTime: function (value) {
+            return value ? new Date(value).toLocaleString('vi-VN') : '—';
+        },
+        loadVersions: async function () {
+            this.recoveryBusy = true;
+            this.recoveryError = null;
+            try {
+                const { data } = await this.$http.get(`/admin/recovery/${this.recoveryTeam}/${this.recoveryGroup}/`);
+                this.recoveryVersions = (data.versions || []).slice().reverse();
+            } catch (e) {
+                this.recoveryError = (e.response && e.response.data && e.response.data.error) || 'Không tải được lịch sử.';
+            } finally {
+                this.recoveryBusy = false;
+            }
+        },
+        takeSnapshot: async function () {
+            this.recoveryBusy = true;
+            this.recoveryError = null;
+            try {
+                await this.$http.post(`/admin/recovery/${this.recoveryTeam}/${this.recoveryGroup}/snapshot/`);
+                this.recoveryMessage = 'Đã yêu cầu lưu phiên bản. Chờ tác vụ hoàn tất rồi tải lại lịch sử.';
+                this.refresh();
+            } catch (e) {
+                this.recoveryError = (e.response && e.response.data && e.response.data.error) || 'Không lưu được phiên bản.';
+            } finally {
+                this.recoveryBusy = false;
+            }
+        },
+        restoreVersion: async function (version) {
+            if (!confirm(`Khôi phục ${this.recoveryTeam}/${this.recoveryGroup} về ${version.slice(0, 12)}? Dịch vụ sẽ restart.`)) return;
+            this.recoveryBusy = true;
+            this.recoveryError = null;
+            try {
+                await this.$http.post(`/admin/recovery/${this.recoveryTeam}/${this.recoveryGroup}/restore/${version}/`);
+                this.recoveryMessage = 'Đã gửi yêu cầu. Theo dõi kết quả tại “Thao tác gần nhất”, sau đó kiểm tra checker.';
+                this.refresh();
+            } catch (e) {
+                this.recoveryError = (e.response && e.response.data && e.response.data.error) || 'Không khôi phục được phiên bản.';
+            } finally {
+                this.recoveryBusy = false;
+            }
+        },
         refresh: async function () {
             clearTimeout(this.timer);
             try {
@@ -345,6 +434,41 @@ export default {
         background: #11161f;
         white-space: pre-wrap;
     }
+}
+
+.recovery {
+    border-top: 1px solid var(--line);
+    padding: 16px 20px;
+}
+.recovery-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 14px;
+    h3 { margin: 0 0 4px; font-size: 15px; color: #f1f4fa; }
+    p { margin: 0; font-size: 12px; color: var(--text-dim); }
+}
+.recovery-controls {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px;
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--label); }
+    select { min-width: 120px; padding: 7px; color: #f1f4fa; background: #171f2c; border: 1px solid #3a4659; border-radius: 6px; }
+}
+.recovery-message { margin: 12px 0 0; color: var(--good); font-size: 12px; }
+.recovery-list { margin-top: 12px; border-top: 1px solid var(--line); }
+.recovery-list > p { color: var(--text-dim); font-size: 12px; }
+.recovery-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    b { color: #e5ecf7; font: 12px var(--mono); }
+    small { color: var(--text-dim); font-size: 11px; }
 }
 
 @media (max-width: 900px) {

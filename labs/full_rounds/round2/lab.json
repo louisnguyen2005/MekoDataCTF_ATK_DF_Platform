@@ -1,31 +1,21 @@
 {
   "name": "full_rounds_crypto",
-  "ssh_config": "ops/pool141/management-config",
+  "ssh_config": "ops/pool154/management-config",
   "checker_host": "checker",
   "agent_command": "sudo -n /usr/bin/python3 /opt/crypto-checker/agent.py --config /etc/crypto-checker/config.json",
-  "agent_timeout": 35,
-  "tasks": [
-    "curveball",
-    "padding_oracle",
-    "ecdsa_nonce"
-  ],
+  "agent_timeout": 45,
+  "tasks": ["curveball", "padding_oracle", "rsa_broadcast"],
   "teams": [
-    {
-      "name": "team1",
-      "ip": "10.90.0.11"
-    },
-    {
-      "name": "team2",
-      "ip": "10.90.0.12"
-    },
-    {
-      "name": "team3",
-      "ip": "10.90.0.13"
-    }
+    {"name": "team1", "ip": "10.90.0.11"},
+    {"name": "team2", "ip": "10.90.0.12"},
+    {"name": "team3", "ip": "10.90.0.13"},
+    {"name": "team4", "ip": "10.90.0.14"},
+    {"name": "team5", "ip": "10.90.0.15"},
+    {"name": "team6", "ip": "10.90.0.16"},
+    {"name": "team7", "ip": "10.90.0.17"},
+    {"name": "team8", "ip": "10.90.0.18"},
+    {"name": "team9", "ip": "10.90.0.19"},
+    {"name": "team10", "ip": "10.90.0.20"}
   ],
-  "service_ports": [
-    9011,
-    9012,
-    9013
-  ]
+  "service_ports": [9011, 9012, 9013]
 }

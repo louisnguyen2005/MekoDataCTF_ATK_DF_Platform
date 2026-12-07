@@ -1,0 +1,68 @@
+---
+- name: Cài bộ lưu phiên bản source trên từng VM đội
+  hosts: mekoteams
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Tạo thư mục agent và kho phiên bản riêng của root
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '{{ item.mode }}'
+      loop:
+        - {path: /usr/local/lib/meko-recovery, mode: '0700'}
+        - {path: /var/lib/meko-recovery, mode: '0700'}
+
+    - name: Cài recovery agent với danh sách dịch vụ cố định
+      ansible.builtin.copy:
+        src: files/meko-recovery-agent.py
+        dest: /usr/local/lib/meko-recovery/agent.py
+        owner: root
+        group: root
+        mode: '0700'
+      notify: Restart meko code history
+
+    - name: Cài dịch vụ ghi lịch sử code
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/meko-code-history.service
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=MekoDataCTF source history for this team
+          After=network-online.target
+
+          [Service]
+          Type=simple
+          ExecStart=/usr/bin/python3 /usr/local/lib/meko-recovery/agent.py watch
+          Restart=on-failure
+          RestartSec=5
+          UMask=0077
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectHome=true
+          ProtectSystem=strict
+          ReadWritePaths=/var/lib/meko-recovery
+          MemoryMax=256M
+          CPUQuota=25%
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart meko code history
+
+    - name: Bật dịch vụ ghi lịch sử
+      ansible.builtin.systemd:
+        name: meko-code-history.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart meko code history
+      ansible.builtin.systemd:
+        name: meko-code-history.service
+        daemon_reload: true
+        state: restarted

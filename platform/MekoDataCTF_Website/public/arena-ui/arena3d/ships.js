@@ -1,4 +1,4 @@
-/* Procedural starships for the 3D arena, modelled after the three reference images.
+/* Procedural starships for the 3D arena, modelled after the ten reference images.
  * Every ship faces +Z, is centred on the origin, ~2.6 units long, and reports its muzzle and engine nozzles
  * so the arena can attach exhaust, muzzle flashes and recoil. A .glb listed in models/manifest.json can
  * replace any of them (see loadModelShip). */
@@ -14,7 +14,7 @@ function panelTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 2048;
   const g = c.getContext('2d');
-  g.scale(4, 4);  // draw the same panel detail into a 4K-ready texture
+  g.scale(4, 4);  // shared high-resolution plating, sampled with mipmaps on distant ships
   g.fillStyle = '#a7adb8'; g.fillRect(0, 0, 512, 512);
   // hull plating: random panels with seams and a little grime
   let seed = 7;
@@ -177,7 +177,114 @@ function manta(accent) {
   return { group: g, mats: m, engines, muzzle: V(0, 0.05, 1.12), size: V(3.3, 0.8, 2.3) };
 }
 
-const BUILDERS = { raptor, saucer, manta };
+// Seven additional hulls use real meshes. Their silhouettes follow the supplied
+// azimuth references; every moving part remains in the same +Z coordinate frame.
+function customHull(key, accent) {
+  const base = { a: raptor, b: manta, c: saucer, d: raptor,
+    e: saucer, f: raptor, janson: saucer }[key](accent);
+  const { group: g, mats: m, engines } = base;
+  const box = (x, y, z, sx, sy, sz, mat = m.hull) =>
+    add(g, new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat), x, y, z);
+  const globe = (x, y, z, sx, sy, sz, mat = m.glass) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat);
+    mesh.scale.set(sx, sy, sz);
+    return add(g, mesh, x, y, z);
+  };
+  const pod = (x, y, z, radius, length, mat = m.hull) =>
+    add(g, tube(radius, radius * 1.08, length, mat, 20), x, y, z);
+  if (key === 'a') {
+    m.hull.color.setHex(0x515764); m.trim.color.setHex(0x252b34);
+    box(0, .1, -.15, 1.25, .52, 2.15);
+    for (const s of [-1, 1]) {
+      box(s * .88, -.03, -.25, .5, .32, 2.35);
+      box(s * .88, .15, -.22, .48, .16, 1.5, m.trim);
+      for (let i = 0; i < 5; i++) box(s * 1.15, .12, -.95 + i * .45, .06, .12, .15, m.neon);
+      nozzle(g, m, V(s * .92, -.08, -1.5), .18, engines);
+    }
+    base.size.set(3.25, .9, 3.2);
+  } else if (key === 'b') {
+    m.hull.color.setHex(0xd7d9d9); m.hull.map = null; m.hull.roughness = .19; m.hull.needsUpdate = true;
+    globe(0, .12, .1, .47, .6, 1.04, m.hull);
+    for (const s of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3([
+        V(s * .28, .08, 1.1), V(s * .72, .7, .4), V(s * .8, .82, -.4), V(s * .47, .3, -1.1)]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, .075, 9), m.hull));
+      const hoop = ring(.6, .06, m.trim); hoop.rotation.x = Math.PI / 2;
+      add(g, hoop, s * .7, .04, -.34);
+    }
+    base.size.set(3.3, 1.8, 2.7);
+  } else if (key === 'c') {
+    m.hull.color.setHex(0x777a7e); m.glass.color.setHex(0x8c2026);
+    const rim = ring(.62, .095, m.trim); add(g, rim, 0, .07, 1.46);
+    globe(0, .07, 1.44, .5, .5, .12);
+    for (const s of [-1, 1]) {
+      pod(s * .82, .02, -.55, .25, 1.28);
+      nozzle(g, m, V(s * .82, .02, -1.22), .21, engines);
+      add(g, plate([[s * .55, .5], [s * 1.55, .15], [s * 1.6, -.32], [s * .5, -.4]], .05, m.hull));
+    }
+    base.size.set(3.25, 1.1, 3);
+  } else if (key === 'd') {
+    m.hull.color.setHex(0xc4c6c8); m.trim.color.setHex(0x747775);
+    box(0, -.08, -.25, 1.25, .55, 2.5);
+    for (const s of [-1, 1]) {
+      box(s * .95, .15, -.25, .68, .18, 2.2, m.trim);
+      pod(s * 1.25, -.02, -.75, .27, 1.55);
+      nozzle(g, m, V(s * 1.25, -.02, -1.52), .24, engines);
+      for (let i = 0; i < 4; i++) add(g, strip(V(s * .55, .3, -.95 + i * .5),
+        V(s * 1.22, .3, -.48 + i * .5), .027, m.hull));
+    }
+    base.size.set(3.7, .9, 3.3);
+  } else if (key === 'e') {
+    m.hull.color.setHex(0x8795a9); m.trim.color.setHex(0x3c4659);
+    for (const s of [-1, 1]) {
+      const wing = fin([[-1.25, -.85], [1.05, -.85], [1.05, .88], [-1.25, .88]], .12, m.hull);
+      wing.position.x = s * 1.45; g.add(wing);
+      for (const y of [-.57, .57]) box(s * 1.45, y, -.1, .1, .035, 1.9, m.trim);
+      pod(s * .82, 0, -.63, .2, 1.2);
+      nozzle(g, m, V(s * .82, 0, -1.25), .18, engines);
+    }
+    const rim = ring(.45, .07, m.trim); add(g, rim, 0, .08, 1.45);
+    globe(0, .08, 1.46, .36, .36, .1, m.glass);
+    base.size.set(3.45, 1.8, 3.1);
+  } else if (key === 'f') {
+    m.hull.color.setHex(0xd0d0d2); m.trim.color.setHex(0x9a2838);
+    for (const s of [-1, 1]) {
+      const prong = plate([[s * .42, 1.25], [s * 1.18, 1.48], [s * 1.3, -1],
+        [s * .67, -.95]], .08, m.hull, .035);
+      prong.rotation.z = s * .11; g.add(prong);
+      add(g, strip(V(s * .79, .09, 1.1), V(s * 1.23, .09, -.82), .055, m.trim));
+      pod(s * .65, -.02, -.82, .2, .85);
+      nozzle(g, m, V(s * .65, -.02, -1.26), .17, engines);
+    }
+    globe(0, .28, .48, .33, .24, .68, m.dark);
+    base.size.set(3.2, 1, 3.35);
+  } else if (key === 'janson') {
+    // Team 10 shares a saucer base with Team 02; a clean white ceramic hull and
+    // silver trim make its silhouette readable as a separate craft in combat.
+    m.hull.color.setHex(0xf7f9ff); m.hull.map = null; m.hull.metalness = .55;
+    m.hull.roughness = .3; m.hull.needsUpdate = true;
+    m.trim.color.setHex(0xaebbd0);
+    m.dark.color.setHex(0x7789a5);
+    m.glass.color.setHex(0xb9e9ff);
+    const saucerDeck = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.04, .13, 48), m.hull);
+    add(g, saucerDeck, 0, .1, .65);
+    const rail = ring(1.16, .026, m.trim); rail.rotation.x = Math.PI / 2; add(g, rail, 0, .18, .65);
+    for (const s of [-1, 1]) {
+      pod(s * 1.22, .13, -.64, .21, 1.9);
+      add(g, strip(V(s * .56, .1, -.15), V(s * 1.2, .13, -.88), .08, m.hull));
+      nozzle(g, m, V(s * 1.22, .13, -1.6), .19, engines);
+      for (let i = 0; i < 4; i++) box(s * .46, .22, -.6 + i * .33, .065, .02, .12, m.neon);
+    }
+    base.size.set(3, .9, 3.45);
+  }
+  return base;
+}
+
+const BUILDERS = { raptor, saucer, manta,
+  a: accent => customHull('a', accent), b: accent => customHull('b', accent),
+  c: accent => customHull('c', accent), d: accent => customHull('d', accent),
+  e: accent => customHull('e', accent), f: accent => customHull('f', accent),
+  janson: accent => customHull('janson', accent) };
 
 /** Merge every part that shares a material into one mesh: ~60 parts become ~6 draw calls per ship. */
 function bake(group) {

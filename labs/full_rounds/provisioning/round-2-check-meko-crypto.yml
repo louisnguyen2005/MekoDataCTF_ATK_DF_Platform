@@ -1,0 +1,18 @@
+---
+- name: Kiểm tra Meko Crypto từ VM checker
+  hosts: checker
+  gather_facts: false
+  tasks:
+    - name: Xác nhận inventory có đủ 10 đội
+      ansible.builtin.assert:
+        that: meko_addresses.keys() | difference(groups['all']) | length == 0
+        fail_msg: "Inventory thiếu các đội {{ meko_addresses.keys() | difference(groups['all']) | sort | join(', ') }}."
+
+    - name: Kiểm tra cổng TCP dịch vụ của từng đội
+      ansible.builtin.wait_for:
+        host: '{{ hostvars[item.0].user_network_ip }}'
+        port: '{{ item.1 }}'
+        timeout: 5
+      loop: '{{ meko_addresses.keys() | product(meko_crypto_health_ports) | list }}'
+      loop_control:
+        label: '{{ item.0 }}:{{ item.1 }}'

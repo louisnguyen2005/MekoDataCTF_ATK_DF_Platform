@@ -17,7 +17,7 @@
         <label class="fw-field fw-mono">
             Đường dẫn checker
             <input v-model.trim="task.checker" type="text" />
-            <small>Ví dụ /checkers/meko_boutique/sqli.py</small>
+            <small>Ví dụ /checkers/full_rounds/csrf.py</small>
         </label>
         <label class="fw-field fw-mono">
             Kiểu checker

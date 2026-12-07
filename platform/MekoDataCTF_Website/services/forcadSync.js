@@ -51,6 +51,42 @@ async function login(username, password) {
   });
 }
 
+async function poolRoster() {
+  const { username, password } = credentials();
+  if (!password) throw new Error(`Thiếu mật khẩu admin ForcAD (FORCAD_ADMIN_PASSWORD hoặc ${CONFIG_FILE}).`);
+  const api = await login(username, password);
+  const res = await api('pool-roster/');
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Không đọc được pool ForcAD (HTTP ${res.status}).`);
+  }
+  return res.json();
+}
+
+async function setPoolTeamActive(name, active, websiteTeamId = null) {
+  if (!/^team(?:[1-9]|10)$/.test(String(name)) || typeof active !== 'boolean') {
+    throw new Error('Slot đội không hợp lệ.');
+  }
+  const { username, password } = credentials();
+  if (!password) throw new Error(`Thiếu mật khẩu admin ForcAD (FORCAD_ADMIN_PASSWORD hoặc ${CONFIG_FILE}).`);
+  const api = await login(username, password);
+  const res = await api('pool-roster/', { method: 'POST', body: JSON.stringify({ name, active }) });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `ForcAD từ chối cập nhật pool (HTTP ${res.status}).`);
+  }
+  const roster = await res.json();
+  require('./arenaService').invalidatePublicData('teams', 'tick-status', 'arena');
+  await requestSync('pool-roster-change');
+  if (active && websiteTeamId !== null) {
+    const result = statusOf(websiteTeamId).result;
+    if (status.error || result?.forcad !== name || !['ok', 'written'].includes(result.state)) {
+      throw new Error(`Đã bật ${name} trong ForcAD, nhưng token đội chưa đồng bộ. Kiểm tra mục ghép đội/token trước khi mở nộp flag.`);
+    }
+  }
+  return roster;
+}
+
 // Trả về { code, results, lines }. results[i] = { teamId, team, forcad, state } với state:
 // ok | written | pending (chưa --apply) | unmatched | taken (đội ForcAD đã ghép đội khác) | clash (token thuộc đội khác) | failed.
 // Lỗi kết nối/đăng nhập được ném ra.
@@ -173,4 +209,4 @@ function statusOf(teamId) {
   return { at: status.at, error: status.error, result: status.results.find((r) => r.teamId === teamId) || null };
 }
 
-module.exports = { syncTokens, requestSync, start, statusOf, credentials };
+module.exports = { syncTokens, requestSync, start, statusOf, credentials, poolRoster, setPoolTeamActive };

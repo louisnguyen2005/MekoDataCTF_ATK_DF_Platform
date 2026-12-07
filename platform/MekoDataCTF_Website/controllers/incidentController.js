@@ -96,6 +96,33 @@ exports.create=async(req,res,next)=>{
   } finally { release(); }
 };
 exports.detail=(req,res)=>{const access=owned(req,res);if(access)detail(req,res,access);};
+exports.quickStatus=(req,res,next)=>{
+  if(req.user.role!=='admin')return res.sendStatus(403);
+  const access=owned(req,res);if(!access)return;
+  const status=String(req.body.status||'');
+  if(!['acknowledged','investigating','resolved','waiting'].includes(status))
+    return detail(req,res,access,L(req).invalid,400);
+  try {
+    Model.update(access.row.id,req.user,{
+      status,priority:access.row.priority,assignedTo:access.row.assigned_to,
+      body:L(req).status+': '+L(req).statuses[status],internal:false,
+      expectedUpdatedAt:req.body.updated_at
+    });
+    req.flash('success',L(req).updateSaved);
+    res.redirect('/admin/incidents');
+  } catch(error){
+    if(!error.status)return next(error);
+    detail(req,res,access,L(req)[errorKey(error)]||L(req).invalid,error.status);
+  }
+};
+exports.removeAll=(req,res,next)=>{
+  if(req.user.role!=='admin')return res.sendStatus(403);
+  try {
+    Model.removeAll(req.user);
+    req.flash('success',L(req).deletedAll);
+    res.redirect('/admin/incidents');
+  } catch(error){next(error);}
+};
 exports.comment=async(req,res,next)=>{
   const access=owned(req,res);if(!access)return;
   const body=String(req.body.body||'').trim();

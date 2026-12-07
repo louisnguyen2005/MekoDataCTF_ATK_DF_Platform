@@ -1,0 +1,68 @@
+services:
+  veighty-machinery:
+    build:
+      context: .
+      dockerfile: pwn/veighty-machinery/Dockerfile
+    volumes: ["${VEIGHTY_FLAG_FILE:?set VEIGHTY_FLAG_FILE}:/run/flag:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.50
+    pids_limit: 32
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=8m"]
+    networks: [veighty-net]
+
+  treasury:
+    build:
+      context: .
+      dockerfile: pwn/treasury/Dockerfile
+    volumes: ["${TREASURY_FLAG_FILE:?set TREASURY_FLAG_FILE}:/run/flag:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.50
+    pids_limit: 32
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=8m"
+      - "/challenge/data:rw,noexec,nosuid,size=8m,uid=10001,gid=10001,mode=0750"
+    networks: [treasury-net]
+
+  string-cheese:
+    build:
+      context: .
+      dockerfile: rev/string-cheese/Dockerfile
+    volumes: ["${REV_CHALLENGE_DIR:?set REV_CHALLENGE_DIR}:/challenge-data:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.50
+    pids_limit: 32
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=8m"]
+    networks: [rev-net]
+
+  challenge-gateway:
+    build:
+      context: ./gateway
+    command: ["--forward", "31337=veighty-machinery:31337", "--forward", "31338=treasury:31338", "--forward", "31339=string-cheese:31339"]
+    ports: ["${VEIGHTY_PORT:-31337}:31337", "${TREASURY_PORT:-31338}:31338", "${REV_PORT:-31339}:31339"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    cpus: 0.50
+    pids_limit: 64
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=4m"]
+    networks: [edge, veighty-net, treasury-net, rev-net]
+
+networks:
+  edge:
+    driver: bridge
+  veighty-net:
+    internal: true
+  treasury-net:
+    internal: true
+  rev-net:
+    internal: true

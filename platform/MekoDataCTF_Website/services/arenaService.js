@@ -55,25 +55,43 @@ function withZodiac(teams) {
 /* ---------- Dựng trạng thái từ ForcAD ---------- */
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));
 const list = v => (Array.isArray(v) ? v : []);
-const publicCache = new Map(['tick-status', 'arena', 'teams'].map(key => [key, {}]));
+const publicCache = new Map(['tick-status', 'arena', 'teams'].map(key => [key, { version: 0 }]));
 
 function getPublicData(endpoint) {
   const cache = publicCache.get(endpoint);
   if (!cache) return Promise.reject(new Error('unsupported scoreboard endpoint'));
   if (cache.inflight) return cache.inflight;
   if (cache.until > Date.now()) return cache.failed ? Promise.reject(new Error('upstream unavailable')) : Promise.resolve(cache.data);
-  cache.inflight = fetchJson(`/api/client/${endpoint}/`).then(data => {
-    cache.data = data;
-    cache.failed = false;
-    cache.until = Date.now() + (endpoint === 'teams' ? TEAMS_TTL : STATE_TTL);
+  const version = cache.version;
+  const inflight = fetchJson(`/api/client/${endpoint}/`).then(data => {
+    if (version === cache.version) {
+      cache.data = data;
+      cache.failed = false;
+      cache.until = Date.now() + (endpoint === 'teams' ? TEAMS_TTL : STATE_TTL);
+    }
     return data;
   }, error => {
     count('scoreboard.upstream-error');
-    cache.failed = true;
-    cache.until = Date.now() + STATE_TTL;
+    if (version === cache.version) {
+      cache.failed = true;
+      cache.until = Date.now() + STATE_TTL;
+    }
     throw error;
-  }).finally(() => { cache.inflight = null; });
-  return cache.inflight;
+  }).finally(() => { if (cache.inflight === inflight) cache.inflight = null; });
+  cache.inflight = inflight;
+  return inflight;
+}
+
+function invalidatePublicData(...endpoints) {
+  endpoints.forEach((endpoint) => {
+    const cache = publicCache.get(endpoint);
+    if (cache) {
+      cache.version += 1;
+      cache.inflight = null;
+      cache.until = 0;
+      cache.failed = false;
+    }
+  });
 }
 
 async function load() {
@@ -95,6 +113,7 @@ async function load() {
     services: list(arena.services).map(s => pick(s, ['team', 'service', 'status'])),
     captures: list(arena.captures).slice(0, 50).map(c => pick(c, ['tick', 'attacker', 'attacker_id', 'victim', 'victim_id', 'capture_flag_id', 'service', 'submit_time'])),
     checks: list(arena.checks).slice(0, 60).map(c => pick(c, ['tick', 'team', 'status', 'points'])),
+    round_losses: list(arena.round_losses).map(row => pick(row, ['round', 'team_id', 'flags_lost'])),
     defends: list(arena.defends).slice(0, 50).map(x => pick(x, ['tick', 'attacker', 'victim', 'service', 'reason', 'time'])),
   };
 }
@@ -189,4 +208,4 @@ async function sendState(req, res) {
   res.type('application/json').send(withNow(entry));
 }
 
-module.exports = { getState, getPublicData, subscribe, sendState, activeStreams: () => slots.size, ZODIAC };
+module.exports = { getState, getPublicData, invalidatePublicData, subscribe, sendState, activeStreams: () => slots.size, ZODIAC };

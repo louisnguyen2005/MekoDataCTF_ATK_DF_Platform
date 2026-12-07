@@ -47,7 +47,8 @@ SSH_EVERY = 60
 
 lock = threading.Lock()
 ssh_lock = threading.Lock()
-state = {'job': None, 'ssh': {'ok': None, 'checked_at': None, 'message': 'Chưa kiểm tra'}}
+state = {'job': None, 'ssh': {'ok': None, 'checked_at': None, 'message': 'Chưa kiểm tra'},
+         'mirror': {'last_sync': None, 'copied': 0, 'errors': 0}}
 
 
 def log(message):
@@ -265,6 +266,110 @@ ACTIONS = {'flag-system/start': ('Bật bộ cờ', start_flag_system),
            'gateway/start': ('Bật gateway', start_gateway),
            'gateway/stop': ('Dừng gateway', stop_gateway)}
 
+RECOVERY_GROUPS = frozenset(('web', 'curveball', 'padding_oracle', 'rsa_broadcast', 'pwnrev'))
+RECOVERY_AGENT = '/usr/local/lib/meko-recovery/agent.py'
+MIRROR_AGENT = '/usr/local/lib/meko-recovery/mirror.py'
+
+
+def recovery_args(path, method):
+    parts = path.strip('/').split('/')
+    if len(parts) < 3 or parts[0] != 'recovery':
+        return None
+    team, group = parts[1:3]
+    if not re.fullmatch(r'team(?:10|[1-9])', team) or group not in RECOVERY_GROUPS:
+        return None
+    if method == 'GET' and len(parts) == 3:
+        return team, group, 'list', None
+    if method == 'POST' and len(parts) == 4 and parts[3] == 'snapshot':
+        return team, group, 'snapshot', None
+    if (method == 'POST' and len(parts) == 5 and parts[3] == 'restore'
+            and re.fullmatch(r'[0-9a-f]{64}', parts[4])):
+        return team, group, 'restore', parts[4]
+    return None
+
+
+def recovery_call(team, group, action, version=None):
+    cfg = load_config()
+    args = ['ssh', '-F', ssh_config(cfg), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+            team, 'sudo', '-n', 'python3', RECOVERY_AGENT, action, group]
+    if version:
+        args.append(version)
+    try:
+        proc = run(args, timeout=330 if action == 'restore' else 45, cwd=str(ROOT))
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError('VM đội không phản hồi trong thời gian cho phép.') from exc
+    if proc.returncode:
+        raise RuntimeError((proc.stderr.strip().splitlines() or ['Recovery agent failed.'])[-1][:300])
+    try:
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise RuntimeError('Recovery agent returned invalid JSON.') from exc
+
+
+def _binary_ssh(host, program, arguments, payload=None):
+    cfg = load_config()
+    command = ['ssh', '-F', ssh_config(cfg), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+               host, 'sudo', '-n', 'python3', program, *arguments]
+    try:
+        proc = subprocess.run(command, input=payload, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=120, cwd=str(ROOT))
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f'{host}: archive transfer timed out.') from exc
+    if proc.returncode:
+        raise RuntimeError((proc.stderr.decode('utf-8', 'replace').strip().splitlines()
+                            or [f'{host}: archive transfer failed.'])[-1][:300])
+    return proc.stdout
+
+
+def mirror_list(team):
+    data = _binary_ssh('checker', MIRROR_AGENT, ['list', team])
+    return json.loads(data.decode('utf-8').strip().splitlines()[-1])['groups']
+
+
+def mirror_copy(team, group, version):
+    data = _binary_ssh(team, RECOVERY_AGENT, ['export', group, version])
+    _binary_ssh('checker', MIRROR_AGENT, ['put', team, group, version], data)
+
+
+def mirror_loop():
+    while True:
+        if not state['ssh'].get('ok'):
+            time.sleep(60)
+            continue
+        copied, errors = 0, 0
+        for number in range(1, 11):
+            team = f'team{number}'
+            try:
+                mirrored = mirror_list(team)
+                for group in RECOVERY_GROUPS:
+                    versions = recovery_call(team, group, 'list')['versions']
+                    existing = set(mirrored.get(group, []))
+                    for row in versions:
+                        version = row['id']
+                        if version not in existing:
+                            mirror_copy(team, group, version)
+                            copied += 1
+            except Exception:
+                errors += 1
+        state['mirror'] = {'last_sync': time.time(), 'copied': copied, 'errors': errors}
+        if copied or errors:
+            log(f'recovery mirror: copied={copied}, failed_teams={errors}')
+        time.sleep(300)
+
+
+def recovery_job(team, group, action, version):
+    if action == 'restore':
+        try:
+            mirrored = mirror_list(team)
+            if version in mirrored.get(group, []):
+                data = _binary_ssh('checker', MIRROR_AGENT, ['get', team, group, version])
+                _binary_ssh(team, RECOVERY_AGENT, ['import', group, version], data)
+        except Exception:
+            pass  # The local, root-owned copy can still be restored without the mirror.
+    result = recovery_call(team, group, action, version)
+    return (f'{team}/{group}: đã lưu phiên bản {result["id"][:12]}' if action == 'snapshot'
+            else f'{team}/{group}: đã khôi phục {result["restored"][:12]}')
+
 
 def run_job(name, label, func):
     try:
@@ -285,7 +390,7 @@ def status():
     return {'bridge': 'ok', 'labs': cfg.get('COLLECTOR_LABS'), 'pool': cfg.get('POOL'), 'config_error': config_error,
             'services': services(), 'services_managed': 'docker-compose' if COMPOSE_MODE else None,
             'collector': {'running': bool(pids), 'pids': pids, 'log': log_tail(COLLECTOR_LOG)},
-            'gateway': gateway_info(), 'ssh': state['ssh'], 'job': state['job']}
+            'gateway': gateway_info(), 'ssh': state['ssh'], 'mirror': state['mirror'], 'job': state['job']}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -306,6 +411,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authorized():
             return
+        recovery = recovery_args(self.path, 'GET')
+        if recovery:
+            try:
+                team, group, _, _ = recovery
+                local = recovery_call(*recovery)
+                try:
+                    mirrored = mirror_list(team)
+                    known = {item['id'] for item in local['versions']}
+                    local['versions'].extend({'id': version, 'at': None, 'files': 0, 'bytes': 0,
+                                              'mirrored': True} for version in mirrored.get(group, [])
+                                             if version not in known)
+                except Exception:
+                    pass
+                return self.reply(200, local)
+            except Exception as exc:
+                return self.reply(503, {'error': str(exc)[:300]})
         if self.path == '/gateway/status' and not COMPOSE_MODE:
             with lock:
                 job = state['job']
@@ -318,6 +439,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized():
             return
+        recovery = recovery_args(self.path, 'POST')
+        if recovery:
+            team, group, action, version = recovery
+            name = f'recovery/{team}/{group}/{action}'
+            label = f'{"Lưu phiên bản" if action == "snapshot" else "Khôi phục"} {team}/{group}'
+            with lock:
+                job = state['job']
+                if job and job['state'] == 'running':
+                    return self.reply(409, {'error': f'Đang chạy: {job["label"]}. Chờ xong rồi thử lại.'})
+                state['job'] = {'name': name, 'label': label, 'state': 'running', 'message': '',
+                                'started_at': time.time(), 'finished_at': None}
+            threading.Thread(target=run_job, args=(name, label,
+                             lambda: recovery_job(team, group, action, version)), daemon=True).start()
+            return self.reply(202, {'status': 'started', 'label': label})
         name = self.path.strip('/')
         if COMPOSE_MODE and name.startswith('gateway/'):
             return self.reply(409, {'error': 'Gateway chạy trên máy chủ. Dùng python meko.py gateway start hoặc stop.'})
@@ -346,6 +481,8 @@ def main():
         log('cổng 18090 đã dùng — cầu nối đã chạy sẵn, thoát.')
         return
     threading.Thread(target=ssh_loop, daemon=True).start()
+    if COMPOSE_MODE:
+        threading.Thread(target=mirror_loop, daemon=True).start()
     log(f'cầu nối chạy ở {host}:{PORT}')
     server.serve_forever()
 

@@ -4,6 +4,7 @@ Chỉ quản trị viên đã đăng nhập gọi được. Mã cầu nối nằ
 """
 import json
 import os
+import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -64,4 +65,35 @@ def host_action(action):
     if action not in ACTIONS:
         abort_with_error('Unknown action', 404)
     data, code = _call('POST', '/' + action, gateway=action.startswith('gateway/'))
+    return make_response(jsonify(data), code)
+
+
+def _recovery_path(team, group):
+    if not re.fullmatch(r'team(?:10|[1-9])', team) or group not in (
+            'web', 'curveball', 'padding_oracle', 'rsa_broadcast', 'pwnrev'):
+        abort_with_error('Unknown team or service', 404)
+    return f'/recovery/{team}/{group}'
+
+
+def recovery_versions(team, group):
+    check_session()
+    data, code = _call('GET', _recovery_path(team, group))
+    return make_response(jsonify(data), code)
+
+
+def recovery_snapshot(team, group):
+    check_session()
+    if request.headers.get('Origin') != request.host_url.rstrip('/'):
+        abort_with_error('Invalid origin', 403)
+    data, code = _call('POST', _recovery_path(team, group) + '/snapshot')
+    return make_response(jsonify(data), code)
+
+
+def recovery_restore(team, group, version):
+    check_session()
+    if request.headers.get('Origin') != request.host_url.rstrip('/'):
+        abort_with_error('Invalid origin', 403)
+    if not re.fullmatch(r'[0-9a-f]{64}', version):
+        abort_with_error('Invalid version', 400)
+    data, code = _call('POST', _recovery_path(team, group) + '/restore/' + version, timeout=45)
     return make_response(jsonify(data), code)

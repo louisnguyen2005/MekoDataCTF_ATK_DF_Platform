@@ -1,17 +1,17 @@
 [Unit]
-Description=MekoDataCTF Round 2 crypto %i
+Description=Meko Crypto %i for {{ inventory_hostname }}
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
-User=meko-crypto
-Group=meko-crypto
+Type=simple
+User={{ inventory_hostname }}
+Group=users
 WorkingDirectory=/opt/meko-crypto
-Environment=PYTHONPATH=/opt/meko-crypto
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 /usr/local/lib/meko-crypto/service.py --service %i --config /etc/meko-crypto/service.json --host {{ meko_addresses[inventory_hostname] }}
+ExecStart=/usr/bin/python3 /opt/meko-crypto/service.py --service %i --config /etc/meko-crypto/service.json --host {{ meko_addresses[inventory_hostname] }}
 Restart=on-failure
 RestartSec=2
 CPUQuota=35%
@@ -24,9 +24,8 @@ UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ReadOnlyPaths=/usr/local/lib/meko-crypto /opt/meko-crypto
-ReadWritePaths=/var/lib/meko-crypto
 ProtectHome=read-only
+ReadWritePaths=/var/lib/meko-crypto
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

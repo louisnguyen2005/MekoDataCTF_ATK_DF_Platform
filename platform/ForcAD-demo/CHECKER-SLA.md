@@ -5,8 +5,9 @@
 **Trước:** ForcAD chỉ check **1 lần/tick** (cuối tick). Service có thể DOWN gần hết tick nhưng nếu
 đúng khoảnh khắc check nó UP thì vẫn **ăn trọn SLA** — không công bằng, ngược với CyberRangeCZ.
 
-**Sau (mô hình CyberRangeCZ):** trong mỗi tick (vẫn 5 phút) có các **sub-check mỗi ~30s**
-(`probe_seconds`). Chỉ cần **1 sub-check DOWN** trong tick là **mất TOÀN BỘ SLA của tick đó**.
+**Sau (mô hình chia nhỏ SLA theo lượt check):** trong mỗi tick (5 phút) có **9 sub-check mỗi ~30s**
+(`probe_seconds = 30`) và **1 lượt chấm cuối** (`check_seconds = 30`) — tổng **10 lượt check**.
+Điểm SLA tối đa của mỗi tick là **0.10**; **mỗi lượt check lỗi trừ 0.01** (tối thiểu 0.00).
 
 ## Cơ chế
 
@@ -15,8 +16,9 @@
 - Trong phase `running` ([competition.py](backend/lib/storage/competition.py) `pump`): mỗi `probe_seconds`
   chạy `run_health_probes()` = **full `check()` chức năng** cho mọi (đội × task). Đội nào có task
   không UP → cộng 1 `downs` cho `(đội, tick)`.
-- Cuối tick (phase `checking`): `points = 1` **chỉ khi** lần check cuối UP **và** `downs = 0`.
-  Bất kỳ `downs > 0` → **SLA tick = 0**.
+- Cuối tick (phase `checking`): điểm SLA của tick = `max(0.00, 0.10 - 0.01 * (downs + final_down))`,
+  trong đó `downs` là số sub-check lỗi và `final_down` là `1` nếu lượt chấm cuối không UP (ngược lại `0`).
+  Chỉ khi cả 10 lượt đều lỗi thì SLA tick mới bằng **0.00**.
 - Chỉ ảnh hưởng **SLA/defense**, không đụng attack. Bảng mới nằm trong reset (`_clear_scores`)
   và snapshot archive.
 

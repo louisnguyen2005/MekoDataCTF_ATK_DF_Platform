@@ -7,7 +7,7 @@ from pathlib import Path
 from flask import current_app, g
 from werkzeug.security import generate_password_hash
 
-from settings import ROOT, TASKS
+from settings import ROOT
 
 SQLITE_MAX_PAGES = 32768  # 128 MiB per database at SQLite's default 4 KiB page size.
 
@@ -64,10 +64,6 @@ def initialize(app):
         raise ValueError("DATA_DIR đã thuộc đội khác; hãy dùng vùng dữ liệu riêng cho mỗi đội")
 
     app.secret_key = state["secret"]
-
-    patches_path = data / "patches.json"
-    patches = json.loads(patches_path.read_text(encoding="utf-8")) if patches_path.exists() else {}
-    app.config["PATCHED"] = {t: bool(patches.get(t, False)) for t in TASKS}
 
     db_path = data / "shop.sqlite3"
     # Catalog bộ sưu tập dùng cơ sở dữ liệu riêng.

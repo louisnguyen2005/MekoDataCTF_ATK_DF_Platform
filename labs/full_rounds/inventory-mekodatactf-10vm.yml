@@ -1,0 +1,22 @@
+---
+all:
+  vars:
+    ansible_user: debian
+    ansible_ssh_common_args: '-F {{ inventory_dir }}/../../ops/pool154/management-config'
+  hosts:
+    checker:
+      ansible_host: checker
+      user_network_ip: 10.90.0.30
+  children:
+    mekoteams:
+      hosts:
+        team1: {ansible_host: team1, user_network_ip: 10.90.0.11}
+        team2: {ansible_host: team2, user_network_ip: 10.90.0.12}
+        team3: {ansible_host: team3, user_network_ip: 10.90.0.13}
+        team4: {ansible_host: team4, user_network_ip: 10.90.0.14}
+        team5: {ansible_host: team5, user_network_ip: 10.90.0.15}
+        team6: {ansible_host: team6, user_network_ip: 10.90.0.16}
+        team7: {ansible_host: team7, user_network_ip: 10.90.0.17}
+        team8: {ansible_host: team8, user_network_ip: 10.90.0.18}
+        team9: {ansible_host: team9, user_network_ip: 10.90.0.19}
+        team10: {ansible_host: team10, user_network_ip: 10.90.0.20}

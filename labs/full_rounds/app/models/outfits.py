@@ -77,7 +77,7 @@ class OutfitStorage:
     def restore_current(self):
         from .shop import Shop
         with Shop() as db:
-            active = db.connection.execute("SELECT o.note_token FROM checker_active a JOIN checker_resources r ON r.group_id=a.group_id AND r.kind='outfit' JOIN outfits o ON o.id=r.record WHERE a.task='upload'").fetchone()
+            active = db.connection.execute("SELECT o.note_token FROM checker_active a JOIN checker_resources r ON r.group_id=a.group_id AND r.kind='outfit' JOIN outfits o ON o.id=r.record WHERE a.task='path_traversal'").fetchone()
         if active and self.note_path(active[0]).is_file():
             self.publish_current(active[0])
             return

@@ -13,7 +13,7 @@ from lib.helpers.crypto_reset import reset_all
 class CryptoResetTests(unittest.TestCase):
     def test_reset_reaches_every_team_and_service(self):
         profile = {'teams': {'10.90.0.11': 'team1', '10.90.0.12': 'team2'},
-                   'tasks': ('curveball', 'ecdsa_nonce')}
+                   'tasks': ('curveball', 'rsa_broadcast')}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             seen = set()

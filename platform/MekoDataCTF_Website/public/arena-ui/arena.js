@@ -31,23 +31,54 @@
       slot: [0.215, 0.6, 6.4], nose: [0.97, 0.6], engines: [[0.15, 0.36], [0.27, 0.83], [0.34, 0.12]], exhaust: [-1, 0.08], phase: 2.1, maxTurn: 0.65 },
     { key: 'manta', src: 'ship-manta.png', call: 'MANTA', color: '#a98bff', rgb: '169,139,255', size: 2.6,
       slot: [0.5, 0.43, 9.6], nose: [0.86, 0.14], engines: [[0.115, 0.63], [0.25, 0.745]], exhaust: [-0.42, 0.62], phase: 4.4, maxTurn: 1.2, restTurn: 0.85 },
+    ...[
+      ['a', 'MYSTIC', '#74e6c1', '116,230,193'], ['b', 'HEAVY', '#ff7770', '255,119,112'],
+      ['c', 'DOG', '#77adff', '119,173,255'], ['d', 'JEOA', '#ffd36e', '255,211,110'],
+      ['e', 'WINDS', '#f48cff', '244,140,255'], ['f', 'REDLINE', '#ff6565', '255,101,101'],
+      ['janson', 'JANSON', '#b8c8ff', '184,200,255'],
+    ].map(([key, call, color, rgb], i) => ({ key, src: `ships/${key}/angle_000.png`, turntable: `ships/${key}/turntable.png`, call, color, rgb, size: 3.25,
+      nose: [0.82, 0.5], engines: [[0.2, 0.42], [0.2, 0.58]], exhaust: [-1, 0], phase: (i + 3) * 1.7, maxTurn: 0.82 })),
   ];
   // Phones: stack the three ships diagonally so each keeps a readable size and its own plate.
-  const MOBILE_SLOTS = [[0.7, 0.75, 6.4], [0.3, 0.6, 6.4], [0.55, 0.42, 9.6]];
+  const MOBILE_SLOTS = Array.from({ length: 10 }, (_, i) => [i % 2 ? 0.73 : 0.27, 0.23 + Math.floor(i / 2) * 0.135, 8.5]);
   let narrow = false;
   const EXTRA_SLOTS = [[0.33, 0.27, 12], [0.67, 0.27, 12], [0.12, 0.33, 11], [0.88, 0.33, 11], [0.5, 0.72, 5.6], [0.36, 0.5, 9], [0.64, 0.5, 9]];
 
   const images = {};
+  const turntableFrames = new Map();
   function load(name) {
     const img = new Image();
     img.decoding = 'async';
+    img.onload = () => {
+      if (!name.includes('/turntable.png')) return;
+      const key = name.split('/')[1], cellW = img.naturalWidth / 4, cellH = img.naturalHeight / 3;
+      const frames = [];
+      for (let i = 0; i < 12; i++) {
+        const frame = document.createElement('canvas');
+        frame.width = Math.round(cellW); frame.height = Math.round(cellH);
+        frame.dataset.spriteFrame = `${key}-${i}`;
+        frame.getContext('2d').drawImage(img, (i % 4) * cellW, Math.floor(i / 4) * cellH, cellW, cellH, 0, 0, frame.width, frame.height);
+        frames.push(frame);
+      }
+      turntableFrames.set(key, frames);
+    };
     img.src = ASSET(name);
     images[name] = img;
     return img;
   }
   load('space-bg.webp');
   SHIPS.forEach(s => load(s.src));
-  const ready = img => img && img.complete && img.naturalWidth > 0;
+  SHIPS.filter(s => s.turntable).forEach(s => load(s.turntable));
+  const ready = img => !!img && img.complete !== false && (img.naturalWidth || img.width || 0) > 0;
+  function shipImage(team) {
+    const s = team.ship;
+    if (!s.turntable) return images[s.src];
+    const frames = turntableFrames.get(s.key);
+    if (!frames) return images[s.src];
+    const side = Math.round(clamp(team.turn / s.maxTurn, -1, 1) * 3);
+    const index = ((team.flipTarget < 0 ? 6 : 0) + side + 12) % 12;
+    return frames[index];
+  }
 
   // ---------- canvas & camera ----------
   let W = 0, H = 0, DPR = 1, F = 600, unit = 1;
@@ -179,10 +210,10 @@
   // ---------- tinted sprite caches (hit flash) and hex shield pattern ----------
   const tintCache = new Map();
   function tinted(img, color) {
-    const key = img.src + color;
+    const key = (img.src || img.dataset?.spriteFrame || 'frame') + color;
     if (tintCache.has(key)) return tintCache.get(key);
     const c = document.createElement('canvas');
-    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.width = img.naturalWidth || img.width; c.height = img.naturalHeight || img.height;
     const g = c.getContext('2d');
     g.drawImage(img, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
     tintCache.set(key, c);
@@ -205,17 +236,21 @@
 
   // ---------- teams / ships ----------
   let teams = [];           // [{id, name, ship, slot, ...live state}]
+  let crowd = 1;
   const byId = new Map();
   let snapshot = null;
 
   function syncTeams(list) {
-    const sorted = [...(list || [])].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+    const sorted = [...(list || [])].sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })).slice(0, 10);
+    crowd = clamp(Math.sqrt(4 / Math.max(1, sorted.length)), 0.62, 1.45);
     const ids = sorted.map(t => t.id).join('|');
     if (ids !== teams.map(t => t.id).join('|')) {
+      const used = new Set();
       teams = sorted.map((team, i) => {
         const prev = byId.get(team.id);
-        const ship = SHIPS[i % SHIPS.length];
-        const slot = i < SHIPS.length ? ship.slot : EXTRA_SLOTS[(i - SHIPS.length) % EXTRA_SLOTS.length];
+        const ship = prev?.ship || SHIPS.find(candidate => !used.has(candidate.key)) || SHIPS[i % SHIPS.length];
+        used.add(ship.key);
+        const slot = i < 3 ? SHIPS[i].slot : EXTRA_SLOTS[i - 3];
         return prev ? Object.assign(prev, { ship, slot, index: i }) : {
           id: team.id, name: team.name, ship, slot, index: i, phase: ship.phase + i * 1.7,
           pos: null, vel: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, roll: 0, flash: 0, recoil: 0,
@@ -234,7 +269,7 @@
   const SHIP_SCALE = 0.7;
   const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
   const baseWorld = team => {
-    const slot = narrow && team.index < MOBILE_SLOTS.length ? MOBILE_SLOTS[team.index] : team.slot;
+    const slot = narrow ? MOBILE_SLOTS[team.index] : team.slot;
     return worldFromSlot(slot[0], slot[1], slot[2]);
   };
 
@@ -276,8 +311,9 @@
       team.vel.y += ((p.y - team.pos.y) / dt - team.vel.y) * Math.min(1, dt * 4);
     }
     team.pos = p;
-    const img = images[s.src];
-    const w = s.size * SHIP_SCALE * p.s * unit, h = ready(img) ? w * img.naturalHeight / img.naturalWidth : w * 0.5;
+    const img = shipImage(team);
+    const imageW = img?.naturalWidth || img?.width || 1, imageH = img?.naturalHeight || img?.height || 1;
+    const w = s.size * SHIP_SCALE * crowd * p.s * unit, h = ready(img) ? w * imageH / imageW : w * 0.5;
 
     // --- heading: pick between the sprite as drawn and its mirror, whichever needs less rotation to face the target
     const native = Math.atan2((s.nose[1] - 0.5) * h, (s.nose[0] - 0.5) * w);
@@ -318,9 +354,9 @@
       const n = Math.random() < (rate * dt % 1) ? Math.ceil(rate * dt) : Math.floor(rate * dt);
       for (let i = 0; i < n; i++) {
         const pt = localPoint(st, ex, ey);
-        const sp = rand(60, 140) * st.p.s / 90 * unit * SHIP_SCALE;
+        const sp = rand(60, 140) * st.p.s / 90 * unit * SHIP_SCALE * crowd;
         particles.push({ kind: 'ember', x: pt.x, y: pt.y, vx: dir.x * sp + rand(-12, 12) + team.vel.x * 0.4, vy: dir.y * sp + rand(-12, 12) + team.vel.y * 0.4,
-          life: 0, max: rand(0.25, 0.55), size: rand(1.6, 4.2) * st.p.s / 90 * unit * SHIP_SCALE, rgb: s.rgb });
+          life: 0, max: rand(0.25, 0.55), size: rand(1.6, 4.2) * st.p.s / 90 * unit * SHIP_SCALE * crowd, rgb: s.rgb });
       }
     }
   }
@@ -420,7 +456,7 @@
   const texts = [];
   const WINDUP = 0.55;   // seconds the attacker spends swinging round and charging in before the first shot
   function fireVolley(attacker, victim, task, t) {
-    const count = 5;
+    const count = 3;
     // Attacker: turn to the victim and make a strafing run toward it; victim: swing round to face the threat.
     const [ax, ay, az] = baseWorld(attacker), [vx, vy, vz] = baseWorld(victim);
     const dx = vx - ax, dy = vy - ay, dz = vz - az, d = Math.hypot(dx, dy, dz) || 1, run = Math.min(1.9, d * 0.32);
@@ -432,7 +468,7 @@
     victim.goal = { x: -dx / d * 0.25, y: -dy / d * 0.1, z: 0.3 };
     attacker.recoilAt = t + WINDUP;
     for (let i = 0; i < count; i++) {
-      bolts.push({ from: attacker, to: victim, t0: t + WINDUP + i * 0.09, dur: rand(0.72, 0.9), bend: rand(-0.35, 0.35),
+      bolts.push({ from: attacker, to: victim, t0: t + WINDUP + i * 0.16, dur: rand(0.42, 0.58), bend: rand(-0.28, 0.28),
         spread: [rand(-0.18, 0.18), rand(-0.22, 0.22)], first: i === 0, last: i === count - 1, task, trail: [] });
     }
     text(attacker, '+1 ATK', attacker.ship.color, t + WINDUP, 0);
@@ -461,20 +497,26 @@
       const path = boltPoints(b, t);
       if (!path) { bolts.splice(i, 1); continue; }
       if (u >= 1) { impact(b, path.v, t); bolts.splice(i, 1); continue; }
-      if (!b.muzzled) { b.muzzled = true; burst(path.a.x, path.a.y, b.from.ship.rgb, 10, 0.6); }
+      if (!b.muzzled) { b.muzzled = true; burst(path.a.x, path.a.y, b.from.ship.rgb, 10, 0.6);
+        document.dispatchEvent(new CustomEvent('arena-combat-shot', { detail: { first: b.first } }));
+      }
       const head = path.at(ease(u) * 0.15 + u * 0.85);
       const scale = (path.sa + (path.sv - path.sa) * u) / 90 * unit;
       const rgb = b.from.ship.rgb;
       ctx.beginPath();
-      for (let k = 0; k <= 8; k++) {
-        const uu = clamp(u - 0.16 * (k / 8), 0, 1);
+      for (let k = 0; k <= 7; k++) {
+        const uu = clamp(u - 0.11 * (k / 7), 0, 1);
         const pt = path.at(ease(uu) * 0.15 + uu * 0.85);
         k ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y);
       }
-      ctx.strokeStyle = `rgba(${rgb},0.18)`; ctx.lineWidth = 14 * scale; ctx.stroke();
-      ctx.strokeStyle = `rgba(${rgb},0.55)`; ctx.lineWidth = 6 * scale; ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.2 * scale; ctx.stroke();
-      const r = 18 * scale;
+      ctx.strokeStyle = `rgba(${rgb},0.2)`; ctx.lineWidth = 8 * scale; ctx.stroke();
+      ctx.strokeStyle = `rgba(${rgb},0.72)`; ctx.lineWidth = 3.6 * scale; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.98)'; ctx.lineWidth = 1.25 * scale; ctx.stroke();
+      const angle = Math.atan2(head.y - path.at(Math.max(0, u - 0.025)).y, head.x - path.at(Math.max(0, u - 0.025)).x);
+      ctx.save(); ctx.translate(head.x, head.y); ctx.rotate(angle);
+      ctx.fillStyle = `rgba(${rgb},0.95)`; ctx.beginPath(); ctx.moveTo(8 * scale, 0); ctx.lineTo(-5 * scale, 3.2 * scale); ctx.lineTo(-3 * scale, 0); ctx.lineTo(-5 * scale, -3.2 * scale); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.arc(1.8 * scale, 0, 1.4 * scale, 0, TAU); ctx.fill(); ctx.restore();
+      const r = 11 * scale;
       const g = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, r);
       g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, `rgba(${rgb},0.8)`); g.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = g; ctx.fillRect(head.x - r, head.y - r, r * 2, r * 2);
@@ -490,6 +532,7 @@
   }
 
   function impact(b, v, t) {
+    document.dispatchEvent(new CustomEvent('arena-combat-hit', { detail: { strong: b.first } }));
     const victim = b.to;
     if (victim.shield && t - victim.shield.t0 < victim.shield.dur) {
       victim.shield.hits.push({ t, a: Math.atan2(v.y - victim.pos.y, v.x - victim.pos.x) });
@@ -580,6 +623,7 @@
       el.style.setProperty('--rgb', team.ship.rgb);
       el.innerHTML = `<span class="plate-rank"><img class="plate-crown" src="${ASSET('crown.png')}" alt=""><span class="plate-pos">#-</span></span><b class="plate-name"></b><span class="plate-shield" aria-hidden="true">⬡</span>`;
       el.querySelector('.plate-name').textContent = team.name;
+      window.updateShipHealth(el, snapshot?.health?.[team.id], snapshot?.game?.round);
       team.plate = el;
       platesHost.appendChild(el);
     }
@@ -591,6 +635,7 @@
     for (const team of teams) {
       const el = team.plate;
       if (!el) continue;
+      window.updateShipHealth(el, snapshot.health?.[team.id], snapshot.game?.round);
       const rank = scores.findIndex(r => r.team_id === team.id);
       const row = scores[rank] || { total: 0, attack: 0, defense: 0, sla: 0 };
       el.querySelector('.plate-name').textContent = team.name;
@@ -631,14 +676,69 @@
   // ---------- events ----------
   const queue = [];
   let nextEventAt = 0;
-  let lastCapture = null, lastDefense = null;
+  let lastCapture = null, lastDefense = null, lastChecker = 0;
+  const bossShots = [];
   let clock = 0;
+
+  function bossPoint(t) {
+    return { x: W * (0.5 + 0.14 * Math.sin(t * 0.34)),
+      y: H * (narrow ? 0.19 : 0.16) + Math.sin(t * 0.8) * 7 * unit };
+  }
+
+  function drawBoss(t) {
+    const p = bossPoint(t), radius = clamp(Math.min(W, H) * 0.055, 16, 34) * (1 - 0.2 * clamp((teams.length - 4) / 6, 0, 1));
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 20 * unit; ctx.shadowColor = '#6d9cff';
+    ctx.fillStyle = '#0b1e42';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, radius, radius * 0.32, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#9acaff';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y - radius * 0.15, radius * 0.4, radius * 0.25, 0, Math.PI, TAU); ctx.fill();
+    ctx.strokeStyle = '#b9d7ff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, radius, radius * 0.32, 0, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = bossShots.length - 1; i >= 0; i--) {
+      const shot = bossShots[i], age = t - shot.t0, target = shot.team.st?.p;
+      if (age > 0.56 || !target) { bossShots.splice(i, 1); continue; }
+      const progress = clamp(age / 0.32, 0, 1);
+      const endX = p.x + (target.x - p.x) * progress, endY = p.y + (target.y - p.y) * progress;
+      const color = shot.failed ? '255,83,105' : '90,197,255';
+      ctx.strokeStyle = `rgba(${color},${0.95 * (1 - age / 0.56)})`;
+      ctx.shadowColor = shot.failed ? '#ff526a' : '#64c8ff'; ctx.shadowBlur = 12 * unit;
+      ctx.lineWidth = Math.max(1, 2 * unit);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y + radius * 0.18); ctx.lineTo(endX, endY); ctx.stroke();
+      if (progress === 1 && !shot.hit) {
+        shot.hit = true;
+        burst(target.x, target.y, color, 14, 0.55);
+        shot.team.flash = Math.max(shot.team.flash, shot.failed ? 0.75 : 0.35);
+        shot.team.kick.vy += shot.failed ? 130 : 60;
+        text(shot.team, shot.failed ? '0 SLA' : `+${shot.delta.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} SLA`,
+          shot.failed ? '#ff7086' : '#83d6ff', t, 0);
+        document.dispatchEvent(new CustomEvent('arena-combat-hit', { detail: { strong: shot.failed } }));
+      }
+    }
+    ctx.restore();
+  }
 
   function ingest(state) {
     snapshot = state;
     if (fxButton) fxButton.hidden = !(state.demoTeamTokens || params.has('fx'));
     syncTeams(state.teams || []);
     updatePlates();
+    const checker = [...(state.checker || [])].sort((a, b) => a.id - b.id);
+    if (checker.length && checker[checker.length - 1].id < lastChecker) lastChecker = 0;
+    const freshChecker = checker.filter(hit => hit.id > lastChecker);
+    if (checker.length) lastChecker = Math.max(lastChecker, checker[checker.length - 1].id);
+    if (freshChecker.length && !document.hidden) {
+      const batches = new Map();
+      for (const hit of freshChecker) {
+        const id = hit.batchId ?? hit.id;
+        if (!batches.has(id)) batches.set(id, []);
+        batches.get(id).push(hit);
+      }
+      for (const [id, hits] of batches) queue.push({ type: 'checker', id, hits });
+    }
     const captures = [...(state.captures || [])].sort((a, b) => a.id - b.id);
     const defenses = [...(state.defenses || [])].sort((a, b) => a.id - b.id);
     const maxCap = captures.length ? captures[captures.length - 1].id : 0;
@@ -661,7 +761,13 @@
   }
 
   function runEvent(ev, t) {
-    if (ev.type === 'attack') {
+    if (ev.type === 'checker') {
+      const hits = ev.hits.map(hit => ({ team: byId.get(hit.team_id), delta: hit.delta, failed: hit.failed })).filter(hit => hit.team);
+      bossShots.push(...hits.map(hit => ({ ...hit, t0: t, hit: false })));
+      if (hits.some(hit => !hit.failed && hit.delta > 0))
+        document.dispatchEvent(new CustomEvent('arena-sla-lightning', { detail: { duration: 0.6 } }));
+      feed(`<span class="feed-icon">☠</span><b>BOSS</b> <span class="feed-dim">checker → ${hits.length} đội</span>`, 'checker');
+    } else if (ev.type === 'attack') {
       const a = byId.get(ev.attacker), v = byId.get(ev.victim);
       if (!a || !v || !a.st || !v.st) return;
       fireVolley(a, v, ev.task, t);
@@ -697,7 +803,7 @@
   document.addEventListener('crypto-range:state', e => ingest(e.detail));
 
   // Placeholder fleet before the first snapshot arrives so the arena never looks empty.
-  syncTeams([{ id: 'team1', name: 'Team 01' }, { id: 'team2', name: 'Team 02' }, { id: 'team3', name: 'Team 03' }]);
+  syncTeams([{ id: '1', name: 'Team 01' }, { id: '2', name: 'Team 02' }, { id: '3', name: 'Team 03' }, { id: '4', name: 'Team 04' }]);
   if (window.cryptoRangeState) ingest(window.cryptoRangeState);
 
   // ---------- main loop ----------
@@ -728,6 +834,7 @@
     updateParticles(dt);
     for (const team of live) { drawShip(team, team.st, t); drawShield(team, team.st, t); }
     updateBolts(t);
+    drawBoss(t);
     drawTexts(t);
     drawDust(dt, true);
     // cinematic vignette keeps the HUD legible
@@ -741,5 +848,5 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.cryptoArena = { simulate, queue };
+  window.cryptoArena = { mode: '2d', simulate, queue };
 })();

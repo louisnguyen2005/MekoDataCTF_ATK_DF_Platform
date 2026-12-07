@@ -16,11 +16,11 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FORCAD = ROOT / 'platform' / 'ForcAD-demo'
-USER_KEYS = ('LABS', 'POOL', 'TEST_IP', 'WEB', 'GATEWAY_BIND')
+USER_KEYS = ('LABS', 'POOL', 'TEST_IP', 'WEB', 'GATEWAY_BIND', 'GATEWAY_HOP')
 # GATEWAY_BIND trống = tự lấy IP LAN của máy (mở ra LAN); đặt 127.0.0.1 = chỉ máy này.
-DEFAULTS = {'POOL': '', 'TEST_IP': '', 'WEB': 'http://127.0.0.1:18080/', 'GATEWAY_BIND': ''}
+DEFAULTS = {'POOL': '', 'TEST_IP': '', 'WEB': 'http://127.0.0.1:18080/', 'GATEWAY_BIND': '', 'GATEWAY_HOP': 'gateway'}
 # Host SSH (trong management-config) nằm trên mạng thi, dùng làm điểm nối cho tunnel gateway.
-GATEWAY_HOP = 'checker'
+GATEWAY_HOP = 'gateway'
 # Cổng cục bộ đầu tiên; cấp tuần tự nên không trùng dù số đội/dịch vụ tăng.
 GATEWAY_BASE_PORT = 20001
 CONF = HERE / 'cau-hinh.conf'
@@ -54,7 +54,7 @@ def read_user_values(path=None):
         raise ConfigError(f'Không thấy tệp cấu hình {path.name}.')
     text = path.read_text(encoding='utf-8', errors='replace')
     values = dict(DEFAULTS)
-    pattern = r'^\s*set\s+"([A-Z_]+)=(.*)"\s*$' if path.suffix == '.bat' else r'^\s*([A-Z_]+)\s*=\s*(.*?)\s*$'
+    pattern = r'^\s*set\s+"([A-Z_]+)=(.*)"\s*$' if path.suffix == '.bat' else r'^[ \t]*([A-Z_]+)[ \t]*=[ \t]*(.*?)[ \t]*$'
     for key, value in re.findall(pattern, text, flags=re.M):
         if key in USER_KEYS:
             values[key] = value.strip().strip('"')
@@ -100,7 +100,7 @@ def load(path=None, *, ops_dir=None):
             'COLLECTOR_LABS': ','.join(labs), 'MAIN_LAB': labs[0],
             'CHECKER_DIRS': ' '.join(checker_dirs), 'SSH_CONFIG': str(ssh),
             'POOL': v['POOL'] or ssh.parent.name, 'TEST_IP': v['TEST_IP'], 'WEB': web,
-            'GATEWAY_BIND': v['GATEWAY_BIND'].strip(), 'GATEWAY_HOP': GATEWAY_HOP}
+            'GATEWAY_BIND': v['GATEWAY_BIND'].strip(), 'GATEWAY_HOP': v['GATEWAY_HOP'].strip() or GATEWAY_HOP}
 
 
 def gateway_plan(cfg=None):

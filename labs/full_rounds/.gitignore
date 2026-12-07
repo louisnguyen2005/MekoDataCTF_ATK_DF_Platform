@@ -1,12 +1,8 @@
 __pycache__/
 *.py[cod]
-.venv/
-.env
-.env.*
-.secrets/
-*.sqlite*
+*.sqlite
+*.sqlite3
 *.db
-*.pem
-*.key
-management-config
-known-hosts
+*.jsonl
+.venv/
+venv/

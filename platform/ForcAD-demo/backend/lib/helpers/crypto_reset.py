@@ -1,4 +1,4 @@
-"""Reset Crypto VM state through the existing host SSH collector RPC."""
+"""Reset Web, Crypto, and Pwn/Rev VM state through the host SSH collector RPC."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -10,15 +10,15 @@ import uuid
 RPC_ROOT = Path('/checkers/full_rounds_crypto/rpc')
 
 
-def _reset_one(root, ip, task, *, web=False):
+def _reset_one(root, ip, task, *, web=False, pwnrev=False):
     identity = uuid.uuid4().hex
     request = root / (identity + '.request.json')
     response = root / (identity + '.response.json')
     temporary = root / (identity + '.tmp')
-    payload = {'task': task, 'action': 'reset', 'ip': ip}
+    payload = {'task': task, 'action': 'prune' if web or pwnrev else 'reset', 'ip': ip}
     if web:
         payload.update(action='prune', lifecycle={'end_competition': True})
-    label = 'Web' if web else 'Crypto'
+    label = 'Web' if web else ('Pwn/Rev' if pwnrev else 'Crypto')
     temporary.write_text(json.dumps({'id': identity, 'expires': time.time() + 40,
                                      'payload': payload}), encoding='utf-8')
     os.replace(temporary, request)
@@ -50,4 +50,13 @@ def reset_web(profile, root=Path('/checkers/full_rounds/rpc')):
     if not root.is_dir():
         raise ValueError('Không tìm thấy RPC collector của Web.')
     with ThreadPoolExecutor(max_workers=3) as pool:
-        return list(pool.map(lambda ip: _reset_one(root, ip, 'sqli', web=True), profile['teams']))
+        return list(pool.map(lambda ip: _reset_one(root, ip, 'csrf', web=True), profile['teams']))
+
+
+def reset_pwnrev(profile, root=Path('/checkers/full_rounds/rpc')):
+    if not root.is_dir():
+        raise ValueError('Không tìm thấy RPC collector của Pwn/Rev.')
+    pairs = [(ip, task) for ip in profile['teams']
+             for task in ('veighty_machinery', 'treasury', 'string_cheese')]
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        return list(pool.map(lambda pair: _reset_one(root, *pair, pwnrev=True), pairs))

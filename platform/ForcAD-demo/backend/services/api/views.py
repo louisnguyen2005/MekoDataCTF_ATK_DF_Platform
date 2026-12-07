@@ -1,5 +1,6 @@
 from flask import Blueprint
 from flask import jsonify, make_response
+import json
 
 from lib import storage
 
@@ -89,14 +90,37 @@ def tick_status():
 
 @client_bp.route("/arena/")
 def public_arena_data():
-    from lib.storage import utils
+    from lib.storage import utils, competition, lab_profile
+    windows = []
+    if competition.configured():
+        lifecycle = competition.state()
+        slots = competition.scoring_slots(lifecycle)
+        profiles = [(int(slot), lab_profile.for_slot(row['lab'], int(slot), lifecycle.get('timing')))
+                    for slot, row in slots.items()]
+        if not profiles:
+            chosen = competition.profile(lifecycle)
+            profiles = [(chosen.get('round', 1), chosen)]
+        for round_number, settings in profiles:
+            start = settings.get('tick_offset', 0)
+            windows.append({'round_number': round_number, 'paths': competition._checker_paths(settings),
+                            'first_tick': start + 1, 'last_tick': start + settings['ticks_per_round']})
     with utils.db_cursor(dict_cursor=True) as (_, c):
         c.execute("SELECT tt.team_id,t.name AS team,k.name AS service,tt.status,tt.checks,tt.checks_passed FROM TeamTasks tt JOIN Teams t ON t.id=tt.team_id JOIN Tasks k ON k.id=tt.task_id WHERE t.active AND k.active ORDER BY t.name,k.name")
         services=[dict(r) for r in c.fetchall()]
         c.execute("SELECT f.id AS capture_flag_id,s.attacker_id,f.team_id AS victim_id,a.name AS attacker,v.name AS victim,k.name AS service,f.round AS tick,s.submit_time FROM StolenFlags s JOIN Flags f ON f.id=s.flag_id JOIN Teams a ON a.id=s.attacker_id JOIN Teams v ON v.id=f.team_id JOIN Tasks k ON k.id=f.task_id ORDER BY s.submit_time DESC,f.id DESC,s.attacker_id LIMIT 50")
         captures=[dict(r) for r in c.fetchall()]
-        c.execute("SELECT l.team_id,t.name AS team,l.tick,l.status,l.points FROM MekodataSLA l JOIN Teams t ON t.id=l.team_id ORDER BY l.tick DESC,t.name LIMIT 120")
+        c.execute("SELECT l.team_id,t.name AS team,l.tick,l.status,l.points::float AS points FROM MekodataSLA l JOIN Teams t ON t.id=l.team_id ORDER BY l.tick DESC,t.name LIMIT 120")
         checks=[dict(r) for r in c.fetchall()]
-    response=jsonify({'services':services,'captures':captures,'checks':checks})
+        # Aggregate all distinct lost flags, independently of the 50-entry animation feed.
+        c.execute('''SELECT w.round_number AS round, f.team_id, COUNT(*) AS flags_lost
+                     FROM jsonb_to_recordset(%s::jsonb)
+                       AS w(round_number integer, paths text[], first_tick integer, last_tick integer)
+                     JOIN Tasks k ON k.checker=ANY(w.paths)
+                     JOIN Flags f ON f.task_id=k.id AND f.round BETWEEN w.first_tick AND w.last_tick
+                     WHERE EXISTS (SELECT 1 FROM StolenFlags s WHERE s.flag_id=f.id)
+                     GROUP BY w.round_number,f.team_id ORDER BY w.round_number,f.team_id''',
+                  (json.dumps(windows),))
+        round_losses=[dict(r) for r in c.fetchall()]
+    response=jsonify({'services':services,'captures':captures,'checks':checks,'round_losses':round_losses})
     response.headers['Cache-Control']='no-store'
     return response

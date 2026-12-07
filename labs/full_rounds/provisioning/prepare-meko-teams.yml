@@ -1,0 +1,74 @@
+---
+- name: Chuẩn bị hệ điều hành và tài khoản cho các VM đội
+  hosts: 'team1:team2:team3:team4:team5:team6:team7:team8:team9:team10'
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Xác nhận tài khoản đội tách biệt với tài khoản quản trị
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^team([1-9]|10)$')
+          - inventory_hostname != (ansible_user | default('root'))
+
+    - name: Cài các gói nền cho VM đội
+      ansible.builtin.apt:
+        name:
+          - openssh-server
+          - procps
+          - python3
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Lưu cấu hình bảo vệ hàng đợi TCP
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-meko-team-network.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          net.ipv4.tcp_syncookies = 1
+          net.ipv4.tcp_max_syn_backlog = 4096
+          net.core.somaxconn = 1024
+
+    - name: Áp dụng cấu hình hàng đợi TCP
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -p, /etc/sysctl.d/99-meko-team-network.conf]
+      changed_when: false
+
+    - name: Tạo tài khoản riêng cho mỗi đội
+      ansible.builtin.user:
+        name: '{{ inventory_hostname }}'
+        shell: /bin/bash
+        home: '/home/{{ inventory_hostname }}'
+        create_home: true
+        password_lock: true
+      register: meko_team_account
+
+    - name: Cấu hình khóa SSH khi đội đã được cấp khóa công khai
+      when:
+        - meko_team_public_key | default('') | trim | length > 0
+        - not ansible_check_mode or not meko_team_account.changed
+      block:
+        - name: Xác nhận giá trị là một dòng khóa công khai SSH
+          ansible.builtin.assert:
+            that:
+              - meko_team_public_key is match('^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+={0,2}( [^\r\n]*)?$')
+              - meko_team_public_key.splitlines() | length == 1
+
+        - name: Tạo thư mục khóa của đội
+          ansible.builtin.file:
+            path: '{{ meko_team_account.home }}/.ssh'
+            state: directory
+            owner: '{{ inventory_hostname }}'
+            mode: '0700'
+          register: meko_team_ssh_directory
+
+        - name: Thêm khóa công khai của đội
+          ansible.builtin.lineinfile:
+            path: '{{ meko_team_account.home }}/.ssh/authorized_keys'
+            line: '{{ meko_team_public_key }}'
+            create: true
+            owner: '{{ inventory_hostname }}'
+            mode: '0600'
+          when: not ansible_check_mode or not meko_team_ssh_directory.changed

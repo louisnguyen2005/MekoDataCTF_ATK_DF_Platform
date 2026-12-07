@@ -422,3 +422,29 @@ td.right { text-align: right; white-space: nowrap; }
 .password-reveal:focus-visible { outline: 2px solid var(--river-700); outline-offset: 3px; }
 
 .otp-resend-form { margin-top: 16px; }
+
+/* Prize showcase — scoped to the homepage prize section. */
+#prizes.prizes-section{background:radial-gradient(ellipse at 10% 70%,#e6eeea 0,transparent 55%),#f7f4ec;padding:64px 0 72px}
+#prizes .prizes-container{max-width:1060px}
+#prizes h2{margin-bottom:10px}
+#prizes .prizes-intro{color:var(--muted);margin:0 0 30px;line-height:1.7}
+#prizes .prizes-grid{display:grid;grid-template-columns:1.08fr 1fr;gap:24px;align-items:stretch}
+#prizes .prize-card{position:relative;padding:28px 32px 26px;border-radius:20px;overflow:hidden;border:1px solid #d8e2df;box-shadow:0 12px 30px #08233009}
+#prizes .prize-card-first{background:linear-gradient(135deg,#103d47,#082833 80%);border-color:#31545a;color:#fffaf0;box-shadow:0 16px 36px #08233020}
+#prizes .prize-card-first::after{content:'';position:absolute;width:230px;height:230px;right:-130px;top:-120px;border:1px solid #e8a33d35;border-radius:50%;box-shadow:0 0 0 28px #e8a33d09,0 0 0 60px #e8a33d05;pointer-events:none}
+#prizes .prize-card-next{background:#ffffffd9;color:var(--river-900)}
+#prizes .prize-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+#prizes .prize-place{font-size:13px;letter-spacing:.12em;color:#b5c5c7}
+#prizes .prize-card-next .prize-place{color:#657f86}
+#prizes .prize-icon{display:grid;place-items:center;width:58px;height:58px;border-radius:16px;border:1px solid #efbe652e;background:#e8a33d12;color:#f3c969}
+#prizes .prize-card-next .prize-icon{background:#eff5f4;border-color:#dce7e4;color:#517b87}
+#prizes .prize-icon svg{width:38px;height:38px}
+#prizes .prize-title{font-size:14px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;margin:0 0 10px;color:#d9e7e4}
+#prizes .prize-card-next .prize-title{color:#587079}
+#prizes .prize-amount{font-size:clamp(34px,3.5vw,48px);font-weight:800;line-height:1.2;letter-spacing:-.035em;margin:0 0 24px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:#f3c969}
+#prizes .prize-card-next .prize-amount{color:#143b48;font-size:clamp(32px,3.3vw,44px)}
+#prizes .prize-card-line{height:1px;background:#ffffff1f;margin-bottom:17px}
+#prizes .prize-card-next .prize-card-line{background:#dae5e1}
+#prizes .prize-caption{font-size:12px;line-height:1.7;color:#afc6c8;margin:0}
+#prizes .prize-card-next .prize-caption{color:#657b83}
+@media(max-width:700px){#prizes .prizes-grid{grid-template-columns:1fr}#prizes .prize-card{padding:24px}}

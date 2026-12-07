@@ -8,7 +8,7 @@ from ecdsa import NIST256p, ellipticcurve, rfc6979
 CURVE = NIST256p.curve
 G = NIST256p.generator
 N = NIST256p.order
-SERVICES = {"curveball": 9011, "padding_oracle": 9012, "ecdsa_nonce": 9013}
+SERVICES = {"curveball": 9011, "padding_oracle": 9012, "rsa_broadcast": 9013}
 MAX_LINE = 16384
 
 

@@ -8,6 +8,12 @@ const totalEvidenceQuota = integer('INCIDENT_EVIDENCE_TOTAL_BYTES', 300 * 1024 *
 const reportWindowMs = 10 * 60_000;
 const Model = {
   statuses: ['new','acknowledged','investigating','waiting','resolved','closed'],
+  removeAll: db.transaction((user) => {
+    if(user.role!=='admin') fail('invalid');
+    db.prepare('DELETE FROM incident_attachments').run();
+    db.prepare('DELETE FROM incident_events').run();
+    db.prepare('DELETE FROM incidents').run();
+  }),
   priorities: ['low','normal','high'],
   categories: ['vm','service','flag','score','website','other'],
   impacts: ['member','team','blocked'],

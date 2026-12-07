@@ -5,9 +5,12 @@ from .tasks import TaskApi
 from .teams import TeamApi
 from .teamtasks import TeamTaskApi
 from .views import admin_bp
+from .tick_details import tick_details
+admin_bp.add_url_rule('/tick-details/', 'tick_details', tick_details, methods=['GET'])
 from .round_control import (round_control_status, round_control_update, round_control_reset,
                             round1_prepare, round1_archive, round1_archive_download, round1_recreate,
-                            round1_restart, round_slots_update, round_timing_update, battle_report_download)
+                            round1_restart, round_slots_update, round_timing_update, battle_report_download,
+                            pool_roster, pool_roster_update)
 
 TeamApi(admin_bp, auth=True)
 TaskApi(admin_bp, auth=True)
@@ -16,6 +19,8 @@ TeamTaskApi(admin_bp, auth=True)
 admin_bp.add_url_rule('/login/', 'login', login, methods=['POST'])
 admin_bp.add_url_rule('/status/', 'status', status, methods=['GET'])
 admin_bp.add_url_rule('/round-control/', 'round_control_status', round_control_status, methods=['GET'])
+admin_bp.add_url_rule('/pool-roster/', 'pool_roster', pool_roster, methods=['GET'])
+admin_bp.add_url_rule('/pool-roster/', 'pool_roster_update', pool_roster_update, methods=['POST'])
 admin_bp.add_url_rule('/round-control/', 'round_control_update', round_control_update, methods=['POST'])
 admin_bp.add_url_rule('/round-control/reset/', 'round_control_reset', round_control_reset, methods=['POST'])
 admin_bp.add_url_rule('/round-control/slots/', 'round_slots_update', round_slots_update, methods=['POST'])
@@ -35,6 +40,10 @@ admin_bp.add_url_rule("/arena/", "arena_data", arena_data, methods=["GET"])
 from .host_bridge import host_status, host_action
 admin_bp.add_url_rule('/host/status/', 'host_status', host_status, methods=['GET'])
 admin_bp.add_url_rule('/host/<path:action>/', 'host_action', host_action, methods=['POST'])
+from .host_bridge import recovery_versions, recovery_snapshot, recovery_restore
+admin_bp.add_url_rule('/recovery/<team>/<group>/', 'recovery_versions', recovery_versions, methods=['GET'])
+admin_bp.add_url_rule('/recovery/<team>/<group>/snapshot/', 'recovery_snapshot', recovery_snapshot, methods=['POST'])
+admin_bp.add_url_rule('/recovery/<team>/<group>/restore/<version>/', 'recovery_restore', recovery_restore, methods=['POST'])
 
 from .submission_bans import set_submission_ban
 admin_bp.add_url_rule('/teams/<int:team_id>/submission-ban/', 'set_submission_ban', set_submission_ban, methods=['POST'])

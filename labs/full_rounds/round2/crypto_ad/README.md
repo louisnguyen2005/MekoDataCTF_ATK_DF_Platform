@@ -1,38 +1,34 @@
-# Round 2 · Crypto AD
+# Meko Crypto
 
-Mỗi đội có ba dịch vụ TCP chạy trên VM của mình. Dùng `~/crypto-lab/host_port.txt` để xem địa chỉ và cổng của hai đội còn lại.
+Ứng dụng TCP line-JSON cung cấp ba thử thách, mỗi thử thách chạy thành một dịch vụ riêng.
 
-| Dịch vụ | Cổng | Mô tả |
-| --- | ---: | --- |
-| Curveball | 9011 | Chứng chỉ số trên đường cong elliptic P-256 |
-| Padding Oracle | 9012 | Tài liệu được mã hóa AES-CBC |
-| ECDSA Nonce | 9013 | Chữ ký số ECDSA |
+| Thử thách | Cổng mặc định |
+| --- | ---: |
+| Curveball | 9011 |
+| Padding Oracle | 9012 |
+| RSA Broadcast | 9013 |
 
-Kết nối trực tiếp tới dịch vụ của đội đích bằng `ncat`:
-
-```bash
-ncat <IP_ĐỘI_ĐÍCH> <CỔNG>
-```
-
-Ví dụ:
+## Cài dependencies
 
 ```bash
-ncat 10.90.0.12 9011
+python3 -m pip install -r requirements.txt
 ```
 
-Giao tiếp bằng JSON Lines: gửi một đối tượng JSON trên mỗi dòng và đọc phản hồi JSON tương ứng. Có thể dùng `nc` thay cho `ncat` nếu máy đã cài Netcat.
+## Chạy dịch vụ
 
+Tạo cấu hình riêng của đội với `team`, `data_dir`, `patched` và `admin_token`, sau đó chạy mỗi dịch vụ bằng cùng tệp cấu hình:
 
-## Defense changes
+```bash
+python3 service.py --service curveball --config /etc/meko-crypto/service.json --host 10.90.0.11
+python3 service.py --service padding_oracle --config /etc/meko-crypto/service.json --host 10.90.0.11
+python3 service.py --service rsa_broadcast --config /etc/meko-crypto/service.json --host 10.90.0.11
+```
 
-The challenge handlers to inspect and edit are under /opt/meko-crypto/challenges/.
-After changing a handler, restart its service so it imports the new source:
+Ansible tạo cấu hình và systemd units riêng cho từng VM đội.
 
-    sudo systemctl restart meko-crypto@curveball.service
-    sudo systemctl restart meko-crypto@padding_oracle.service
-    sudo systemctl restart meko-crypto@ecdsa_nonce.service
+## Bài đã đổi
 
-The protected service.py and protocol.py runtime modules live outside /opt.
-The /opt/meko-crypto top level contains only challenges/ and an empty
-__pycache__/; old root-level files and backups are archived in a root-only
-directory under /usr/local/lib/meko-crypto/legacy.
+- `ecdsa_nonce` đã được thay khỏi danh sách task bằng `rsa_broadcast` trên cổng 9013. Thư viện `ecdsa` vẫn là phụ thuộc toán học cho chữ ký ECC của Curveball; không còn challenge ECDSA nonce.
+- Curveball giữ lỗi tham số đường cong do client cung cấp. Khai thác tạo chữ ký admin trên generator do người chơi chọn, đổi chữ ký đó lấy ticket có phạm vi một record, rồi redeem ticket tại vault để lấy flag. Endpoint certificate không trả flag.
+- Padding Oracle có hai lớp: giải CBC padding oracle để khôi phục manifest; parse salt và ciphertext trong manifest, sau đó dùng KDF gắn với record để giải lớp XOR thứ hai. Checker vẫn chỉ dùng thao tác document hợp lệ và kiểm tra vòng đời flag.
+- Nhiều lớp làm tăng số bước phân tích, nhưng không thể bảo đảm challenge “chống AI”; mục tiêu chấm điểm vẫn là cùng một lời giải có thể tự động hóa và tái lập.

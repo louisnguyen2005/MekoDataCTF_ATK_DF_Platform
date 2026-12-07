@@ -35,11 +35,7 @@ class Catalog(Repository):
     def find_note(self, parameters):
         return self.connection.execute('SELECT n.*,c.title FROM collection_notes n JOIN collections c ON c.id=n.collection_id WHERE n.id=?', parameters)
 
-    def search(self, q, patched):
-        if patched:
-            sql = "SELECT id,title,description FROM collections WHERE title LIKE ?"
-            rows = self.connection.execute(sql, ("%" + q + "%",)).fetchall()
-        else:
-            sql = "SELECT id,title,description FROM collections WHERE title LIKE '%" + q + "%'"
-            rows = self.connection.execute(sql).fetchall()
-        return rows
+    def search(self, q):
+        return self.connection.execute(
+            "SELECT id,title,description FROM collections WHERE title LIKE ?", ('%' + q + '%',)
+        ).fetchall()

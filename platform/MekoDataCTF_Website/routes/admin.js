@@ -17,6 +17,8 @@ router.get('/incidents/:id/export.json', incident.export);
 router.get('/incidents/:id', incident.detail);
 router.post('/incidents/:id/comments', incident.comment);
 router.post('/incidents/:id/status', incident.update);
+router.post('/incidents/:id/quick-status', incident.quickStatus);
+router.post('/incidents/delete-all', incident.removeAll);
 router.post('/incidents/:id/attachments', incident.upload);
 router.get('/incidents/:id/attachments/:attachmentId', incident.download);
 
@@ -28,6 +30,8 @@ router.post('/schedule', adminController.saveSchedule);
 router.get('/accounts', adminController.accounts);
 router.post('/accounts/:id/delete', adminController.deleteAccount);
 router.get('/teams', adminController.teams);
+router.post('/teams/pool/add', adminController.addPoolTeam);
+router.post('/teams/pool/:name/remove', adminController.removePoolTeam);
 router.get('/teams/:id', adminController.teamDetail);
 router.post('/teams/:id/delete', adminController.deleteTeam);
 router.post('/teams/:id/submission-ban', adminController.submissionBan);

@@ -86,9 +86,53 @@ exports.saveSchedule = (req, res) => {
 };
 
 // ----- Đội thi -----
-exports.teams = (req, res) => {
+exports.teams = async (req, res) => {
   const q = String(req.query.q || '').trim();
-  res.render('admin/teams', { title: req.t('admin.teams'), teams: Team.listAll(q), q });
+  let poolRoster = null;
+  let poolError = '';
+  try { poolRoster = await forcadSync.poolRoster(); }
+  catch (err) { poolError = err.message; }
+  const registeredTeams = Team.listAll();
+  if (poolRoster) poolRoster.teams = poolRoster.teams.map(slot => ({ ...slot,
+    matches: registeredTeams.filter(team => Team.forcadCandidates(team).includes(slot.name.toLowerCase())) }));
+  const availablePoolTeams = poolRoster?.teams.filter(slot =>
+    slot.registered && !slot.active && slot.matches.length === 1) || [];
+  res.render('admin/teams', { title: req.t('admin.teams'), teams: Team.listAll(q), q,
+    poolRoster, poolError, availablePoolTeams });
+};
+
+exports.addPoolTeam = async (req, res) => {
+  try {
+    const roster = await forcadSync.poolRoster();
+    if (!roster.can_change) throw new Error(roster.reason || 'Hiện chưa thể thay đổi đội trong pool.');
+    if (roster.active_count >= roster.max_teams) throw new Error(`Pool đã đạt tối đa ${roster.max_teams} đội.`);
+    const name = String(req.body.name || '').trim();
+    const slot = roster.teams.find(team => team.name === name && team.registered && !team.active);
+    if (!slot) throw new Error('Chọn một slot ForcAD chưa hoạt động.');
+    const matches = Team.listAll().filter(team => Team.forcadCandidates(team).includes(name.toLowerCase()));
+    if (matches.length !== 1) throw new Error('Slot này cần được ghép với đúng một đội đã đăng ký trên website trước khi thêm.');
+    await forcadSync.setPoolTeamActive(slot.name, true, matches[0].id);
+    req.flash('success', req.t('admin.poolAdded', { team: slot.name }));
+  } catch (err) {
+    req.flash('error', err.message);
+  }
+  res.redirect('/admin/teams');
+};
+
+exports.removePoolTeam = async (req, res) => {
+  const name = String(req.params.name || '');
+  try {
+    const roster = await forcadSync.poolRoster();
+    if (!roster.can_change) throw new Error(roster.reason || 'Hiện chưa thể thay đổi đội trong pool.');
+    const slot = roster.teams.find((team) => team.name === name && team.registered && team.active);
+    if (!slot) throw new Error('Đội không hoạt động hoặc không thuộc pool đã cấu hình.');
+    if (roster.active_count <= roster.min_teams) throw new Error(`Cần giữ ít nhất ${roster.min_teams} đội hoạt động.`);
+    await forcadSync.setPoolTeamActive(slot.name, false);
+    req.flash('success', req.t('admin.poolRemoved', { team: slot.name }));
+  } catch (err) {
+    req.flash('error', err.message);
+  }
+  res.redirect('/admin/teams');
 };
 
 exports.teamDetail = (req, res, next) => {

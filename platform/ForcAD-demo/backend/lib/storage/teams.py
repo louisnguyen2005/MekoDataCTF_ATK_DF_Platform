@@ -5,6 +5,24 @@ from lib import storage
 from lib.helpers.cache import cache_helper
 from lib.storage.keys import CacheKeys
 
+MAX_ACTIVE_TEAMS = 10
+
+
+class ActiveTeamLimitReached(Exception):
+    """Raised when an admin tries to activate an eleventh team."""
+
+
+def _lock_team_roster(curs) -> None:
+    # Serialize add/reactivate operations so simultaneous requests cannot
+    # both pass the active-team limit check.
+    curs.execute('LOCK TABLE Teams IN EXCLUSIVE MODE')
+
+
+def _active_team_count(curs) -> int:
+    curs.execute('SELECT COUNT(*) FROM Teams WHERE active=TRUE')
+    row = curs.fetchone()
+    return int(row[0]) if row else 0
+
 
 def get_teams() -> List[models.Team]:
     """Get list of active teams."""
@@ -54,6 +72,10 @@ def get_team_id_by_token(token: str) -> Optional[int]:
 def create_team(team: models.Team) -> models.Team:
     """Add new team to DB, reset cache & return created instance."""
     with storage.utils.db_cursor() as (conn, curs):
+        _lock_team_roster(curs)
+        if _active_team_count(curs) >= MAX_ACTIVE_TEAMS:
+            conn.rollback()
+            raise ActiveTeamLimitReached('Tối đa 10 đội đang thi.')
         team.insert(curs)
 
         insert_data = (
@@ -76,8 +98,12 @@ def create_team(team: models.Team) -> models.Team:
 def update_team(team: models.Team) -> models.Team:
     """Update team, reset cache & return updated instance."""
     with storage.utils.db_cursor() as (conn, curs):
-        curs.execute('SELECT token FROM Teams WHERE id=%s', (team.id,))
+        _lock_team_roster(curs)
+        curs.execute('SELECT token, active FROM Teams WHERE id=%s', (team.id,))
         row = curs.fetchone()
+        if team.active and row and not row[1] and _active_team_count(curs) >= MAX_ACTIVE_TEAMS:
+            conn.rollback()
+            raise ActiveTeamLimitReached('Tối đa 10 đội đang thi.')
         curs.execute(team.get_update_query(), team.to_dict())
         conn.commit()
 
@@ -102,7 +128,13 @@ def update_team(team: models.Team) -> models.Team:
 def delete_team(team_id: int) -> None:
     """Set active = False on a team."""
     with storage.utils.db_cursor() as (conn, curs):
+        curs.execute('SELECT token FROM Teams WHERE id=%s', (team_id,))
+        row = curs.fetchone()
         curs.execute(models.Team.get_delete_query(), {'id': team_id})
         conn.commit()
 
     storage.caching.flush_teams_cache()
+    if row and row[0]:
+        with storage.utils.redis_pipeline(transaction=True) as pipe:
+            pipe.delete(CacheKeys.team_by_token(row[0]))
+            pipe.execute()

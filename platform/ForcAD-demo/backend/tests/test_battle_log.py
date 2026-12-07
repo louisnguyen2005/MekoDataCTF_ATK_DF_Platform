@@ -16,7 +16,7 @@ def fixture():
     return {
         'Teams': [{'id': i, 'name': f'team{i}', 'ip': f'10.90.0.{i}', 'token': 'SECRET_TOKEN'}
                   for i in (1, 2, 3)],
-        'Tasks': [{'id': 7, 'name': 'idor', 'checker': 'full_rounds/idor.py'}],
+        'Tasks': [{'id': 7, 'name': 'csrf', 'checker': 'full_rounds/csrf.py'}],
         'Flags': [{'id': 42, 'team_id': 3, 'task_id': 7, 'round': 2, 'flag': 'SECRET_FLAG',
                    'private_flag_data': 'SECRET_PRIVATE'}],
         'StolenFlags': [

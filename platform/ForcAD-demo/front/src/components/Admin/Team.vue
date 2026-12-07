@@ -8,6 +8,15 @@
     >
         <template #actions>
             <router-link to="/admin/" class="btn">← Danh sách</router-link>
+            <button
+                v-if="teamId && team.active"
+                type="button"
+                class="btn btn-danger"
+                :disabled="deleting"
+                @click="deactivateTeam"
+            >
+                {{ deleting ? 'Đang ngừng…' : 'Ngừng đội' }}
+            </button>
         </template>
         <p class="fw-section">Thông tin đội</p>
         <label class="fw-field">
@@ -66,6 +75,7 @@ export default {
             team: null,
             teamId: null,
             message: null,
+            deleting: false,
         };
     },
 
@@ -122,6 +132,19 @@ export default {
                 );
                 this.team = team;
                 await this.updateData();
+            }
+        },
+        deactivateTeam: async function () {
+            if (!window.confirm('Ngừng đội này khỏi roster đang thi? Lịch sử và điểm đã ghi vẫn được giữ.')) return;
+            this.deleting = true;
+            try {
+                await this.$http.delete(`/admin/teams/${this.teamId}/`);
+                this.$router.push('/admin/').catch(() => {});
+            } catch (error) {
+                const message = error?.response?.data?.error || 'Không thể ngừng đội. Thử tải lại trang quản trị.';
+                window.alert(message);
+            } finally {
+                this.deleting = false;
             }
         },
     },

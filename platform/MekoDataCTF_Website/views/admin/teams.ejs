@@ -16,6 +16,60 @@
   </div>
 </div>
 
+<section class="a-card a-pool-card">
+  <div class="a-card-head a-pool-head">
+    <div>
+      <h2><%= t('admin.poolTitle') %></h2>
+      <p><%= t('admin.poolIntro') %></p>
+    </div>
+    <% if (poolRoster) { %>
+      <div class="a-pool-counter"><strong><%= poolRoster.active_count %></strong><span>/ <%= poolRoster.max_teams %> <%= t('admin.poolActive') %></span></div>
+    <% } %>
+  </div>
+  <div class="a-pool-message"><%= t('admin.poolInfrastructureHint') %></div>
+  <% if (poolError) { %>
+    <div class="a-pool-message is-error"><%= poolError %></div>
+  <% } else if (poolRoster) { %>
+    <div class="a-card-body">
+      <div class="a-pool-toolbar">
+        <p><%= t('admin.poolHint').replace('{min}', poolRoster.min_teams).replace('{max}', poolRoster.max_teams).replace('{default}', poolRoster.default_teams) %></p>
+        <form action="/admin/teams/pool/add" method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label for="pool-team-name">Đội đã đăng ký</label>
+          <select id="pool-team-name" name="name" required>
+            <option value="">Chọn đội</option>
+            <% availablePoolTeams.forEach(function (slot) { %>
+              <option value="<%= slot.name %>"><%= slot.matches[0].name %> → <%= slot.name %></option>
+            <% }) %>
+          </select>
+          <button type="submit" class="a-btn a-btn-primary" <%= (!poolRoster.can_change || poolRoster.active_count >= poolRoster.max_teams || !availablePoolTeams.length) ? 'disabled' : '' %>>+ <%= t('admin.poolAdd') %></button>
+        </form>
+      </div>
+      <% if (!poolRoster.can_change) { %><div class="a-pool-message"><%= poolRoster.reason %></div><% } %>
+      <% if (!availablePoolTeams.length && poolRoster.active_count < poolRoster.max_teams) { %>
+        <div class="a-pool-message"><%= t('admin.poolLinkHint') %></div>
+      <% } %>
+      <div class="a-pool-grid">
+        <% poolRoster.teams.forEach(function (slot) { %>
+          <article class="a-pool-slot <%= slot.active ? 'is-active' : '' %>">
+            <span class="a-pool-indicator" aria-hidden="true"></span>
+            <div class="a-pool-slot-main">
+              <strong><%= slot.name %></strong>
+              <small><%= slot.ip %> · <%= slot.registered ? (slot.active ? t('admin.poolOn') : t('admin.poolOff')) : t('admin.poolNotRegistered') %><% if (slot.matches.length === 1) { %> · <%= slot.matches[0].name %><% } %></small>
+            </div>
+            <% if (slot.active) { %>
+              <form action="/admin/teams/pool/<%= slot.name %>/remove" method="post" data-confirm="<%= t('admin.poolRemoveConfirm').replace('{team}', slot.name) %>">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button type="submit" class="a-btn a-btn-danger a-btn-sm" <%= (!poolRoster.can_change || poolRoster.active_count <= poolRoster.min_teams) ? 'disabled' : '' %>><%= t('admin.poolRemove') %></button>
+              </form>
+            <% } %>
+          </article>
+        <% }) %>
+      </div>
+    </div>
+  <% } %>
+</section>
+
 <section class="a-card">
   <div class="a-card-head">
     <div>

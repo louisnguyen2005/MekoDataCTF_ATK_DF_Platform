@@ -34,6 +34,111 @@ def round_control_status():
                     'next_lab': None if slots else profile.get('next_lab')})
 
 
+def pool_roster():
+    check_session()
+    round_control.ensure_table()
+    from lib import storage
+    from lib.storage import competition, lab_profile
+    lifecycle = competition.state()
+    running = round_control.get_enabled()
+    teams = storage.teams.get_all_teams()
+    by_ip = {}
+    for team in teams:
+        by_ip.setdefault(team.ip, []).append(team)
+    pool = []
+    for ip, name in lab_profile.POOL_TEAMS.items():
+        matches = by_ip.get(ip, [])
+        team = matches[0] if len(matches) == 1 else None
+        pool.append({'name': name, 'ip': ip, 'id': team.id if team else None,
+                     'active': bool(team and team.active), 'registered': team is not None,
+                     'duplicate': len(matches) > 1})
+    active_count = sum(1 for row in pool if row['active'])
+    reason = _pool_change_reason(lifecycle, running)
+    if any(team.active and team.ip not in lab_profile.POOL_TEAMS for team in teams):
+        reason = 'Có đội ngoài pool đang hoạt động. Hãy chuẩn bị lại cấu hình pool trước.'
+    return jsonify({'teams': pool, 'active_count': active_count,
+                    'min_teams': lab_profile.POOL_MIN_TEAMS, 'max_teams': lab_profile.POOL_MAX_TEAMS,
+                    'default_teams': lab_profile.POOL_DEFAULT_ACTIVE,
+                    'can_change': not reason, 'reason': reason,
+                    'phase': lifecycle['phase'], 'running': running})
+
+
+def _pool_change_reason(lifecycle, running):
+    from lib.storage import lab_profile, utils
+    if running:
+        return 'Dừng cuộc thi trước khi thay đổi đội trong pool.'
+    if lifecycle['phase'] not in ('ready', 'archived'):
+        return 'Chỉ thay đổi đội khi round ở trạng thái sẵn sàng hoặc đã lưu hồ sơ.'
+    if lifecycle['phase'] == 'ready':
+        if lifecycle['tick'] != 0 or lifecycle.get('deadline') is not None:
+            return 'Hãy lưu hồ sơ cuộc thi trước khi thay đổi đội.'
+        with utils.db_cursor() as (_, c):
+            c.execute('SELECT EXISTS(SELECT 1 FROM Flags)')
+            if c.fetchone()[0]:
+                return 'Hãy lưu hồ sơ cuộc thi trước khi thay đổi đội.'
+    if len(lab_profile.POOL_TEAMS) != lab_profile.POOL_MAX_TEAMS:
+        return 'Cấu hình pool không khớp giới hạn đội.'
+    return ''
+
+
+def pool_roster_update():
+    check_session()
+    if request.headers.get('Origin') != request.host_url.rstrip('/'):
+        abort_with_error('Invalid origin', 403)
+    data = request.get_json(silent=True)
+    if (not isinstance(data, dict) or set(data) != {'name', 'active'}
+            or not isinstance(data.get('name'), str) or type(data.get('active')) is not bool):
+        abort_with_error('Expected a team name and boolean active', 400)
+    from lib import storage
+    from lib.helpers import events
+    from lib.storage import competition, lab_profile
+    name = data['name']
+    if name not in lab_profile.POOL_TEAMS.values():
+        abort_with_error('Team is outside the configured pool', 400)
+    changed = False
+    try:
+        round_control.ensure_table()
+        with competition.lifecycle_lock():
+            with storage.utils.db_cursor(dict_cursor=True) as (conn, c):
+                try:
+                    c.execute('SELECT enabled,resetting FROM MekodataRoundControl WHERE id=1 FOR UPDATE')
+                    gate = c.fetchone()
+                    c.execute('SELECT * FROM MekodataRound1 WHERE id=1 FOR UPDATE')
+                    lifecycle = dict(c.fetchone())
+                    running = bool(gate['enabled'] or gate['resetting'])
+                    reason = _pool_change_reason(lifecycle, running)
+                    if reason:
+                        raise ValueError(reason)
+                    all_teams = storage.teams.get_all_teams()
+                    if any(row.active and row.ip not in lab_profile.POOL_TEAMS for row in all_teams):
+                        raise ValueError('Có đội ngoài pool đang hoạt động. Hãy chuẩn bị lại cấu hình pool trước.')
+                    ip = next(ip for ip, slot_name in lab_profile.POOL_TEAMS.items() if slot_name == name)
+                    matches = [team for team in all_teams if team.ip == ip]
+                    if len(matches) != 1:
+                        raise ValueError(f'{name} chưa được đăng ký trong ForcAD. Hãy chuẩn bị pool trước.')
+                    team = matches[0]
+                    if team.active != data['active']:
+                        registered = [row for row in all_teams
+                                      if row.ip in lab_profile.POOL_TEAMS and row.active]
+                        next_count = len(registered) + (1 if data['active'] else -1)
+                        if next_count < lab_profile.POOL_MIN_TEAMS:
+                            raise ValueError(f'Pool cần giữ ít nhất {lab_profile.POOL_MIN_TEAMS} đội hoạt động.')
+                        if next_count > lab_profile.POOL_MAX_TEAMS:
+                            raise ValueError(f'Pool chỉ hỗ trợ tối đa {lab_profile.POOL_MAX_TEAMS} đội.')
+                        team.active = data['active']
+                        storage.teams.update_team(team)
+                        changed = True
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+    except ValueError as exc:
+        abort_with_error(str(exc), 409)
+    if changed:
+        events.init_scoreboard()
+    return pool_roster()
+
+
 def round_timing_update():
     check_session()
     if request.headers.get('Origin') != request.host_url.rstrip('/'):
@@ -217,7 +322,7 @@ def arena_data():
         services=[dict(r) for r in c.fetchall()]
         c.execute("SELECT f.id AS capture_flag_id,s.attacker_id,f.team_id AS victim_id,a.name AS attacker,v.name AS victim,k.name AS service,f.round AS tick,s.submit_time FROM StolenFlags s JOIN Flags f ON f.id=s.flag_id JOIN Teams a ON a.id=s.attacker_id JOIN Teams v ON v.id=f.team_id JOIN Tasks k ON k.id=f.task_id ORDER BY s.submit_time DESC,f.id DESC,s.attacker_id LIMIT 50")
         captures=[dict(r) for r in c.fetchall()]
-        c.execute("SELECT l.team_id,t.name AS team,l.tick,l.status,l.points FROM MekodataSLA l JOIN Teams t ON t.id=l.team_id ORDER BY l.tick DESC,t.name LIMIT 120")
+        c.execute("SELECT l.team_id,t.name AS team,l.tick,l.status,l.points::float AS points FROM MekodataSLA l JOIN Teams t ON t.id=l.team_id ORDER BY l.tick DESC,t.name LIMIT 120")
         checks=[dict(r) for r in c.fetchall()]
     response=jsonify({'services':services,'captures':captures,'checks':checks})
     response.headers['Cache-Control']='no-store'

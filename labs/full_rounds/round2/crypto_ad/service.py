@@ -4,7 +4,6 @@ Challenge-specific code lives in challenges/<service>/challenge.py. This is an
 educational lab model, not vulnerable Windows CryptoAPI or OpenSSL.
 """
 import argparse
-from contextlib import contextmanager
 import hmac
 import json
 import os
@@ -15,16 +14,15 @@ import socketserver
 import sqlite3
 import sys
 import threading
-import time
 from protocol import G, N, MAX_LINE, SERVICES
 from challenges.curveball import challenge as curveball
 from challenges.padding_oracle import challenge as padding_oracle
-from challenges.ecdsa_nonce import challenge as ecdsa_nonce
+from challenges.rsa_broadcast import challenge as rsa_broadcast
 
 CHALLENGES = {
     'curveball': curveball,
     'padding_oracle': padding_oracle,
-    'ecdsa_nonce': ecdsa_nonce,
+    'rsa_broadcast': rsa_broadcast,
 }
 
 SQLITE_MAX_PAGES = 8192  # 32 MiB per challenge database.
@@ -46,7 +44,6 @@ class Service:
                 CREATE TABLE IF NOT EXISTS flags (id TEXT PRIMARY KEY, value TEXT NOT NULL, tick INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value INTEGER NOT NULL);''')
             db.execute('INSERT OR IGNORE INTO metadata VALUES (?, ?)', ('current_tick', -1))
-            db.execute('INSERT OR IGNORE INTO metadata VALUES (?, ?)', ('competition_epoch', 0))
             newest_tick = db.execute('SELECT MAX(tick) FROM flags').fetchone()[0]
             current_tick = db.execute(
                 'SELECT value FROM metadata WHERE key=?', ('current_tick',)
@@ -72,17 +69,12 @@ class Service:
         self.nonce = int(self.keys['nonce'], 16) % (N - 1) + 1
         self.public = G * self.private
 
-    @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=15)
-        try:
-            db.execute('PRAGMA journal_mode=WAL')
-            db.execute(f'PRAGMA max_page_count={SQLITE_MAX_PAGES}')
-            db.execute('PRAGMA busy_timeout=15000')
-            with db:
-                yield db
-        finally:
-            db.close()
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute(f'PRAGMA max_page_count={SQLITE_MAX_PAGES}')
+        db.execute('PRAGMA busy_timeout=15000')
+        return db
 
     def flag(self, record):
         if not isinstance(record, str) or len(record) > 100:
@@ -127,30 +119,17 @@ class Service:
                     db.execute('DELETE FROM flags WHERE tick < ?', (before_tick,))
                 return {'ok': True}
             record, flag, tick = req['record'], req['flag'], int(req['tick'])
-            epoch = int(req.get('epoch', 0))
             if not isinstance(record, str) or not re.fullmatch(r'[a-f0-9]{24}', record):
                 raise ValueError('record')
             if not isinstance(flag, str) or not re.fullmatch(r'MekoDataCTF\{[a-f0-9]{32}\}', flag):
                 raise ValueError('flag')
             if not 0 <= tick <= 1000000:
                 raise ValueError('tick')
-            if not 0 <= epoch <= 9223372036854775807:
-                raise ValueError('epoch')
             with self.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
-                current_epoch = db.execute(
-                    'SELECT value FROM metadata WHERE key=?', ('competition_epoch',)
-                ).fetchone()[0]
-                if epoch < current_epoch:
-                    return {'ok': False, 'error': 'stale_epoch'}
                 current_tick = db.execute(
                     'SELECT value FROM metadata WHERE key=?', ('current_tick',)
                 ).fetchone()[0]
-                if epoch > current_epoch:
-                    db.execute('DELETE FROM flags')
-                    db.execute('UPDATE metadata SET value=? WHERE key=?', (epoch, 'competition_epoch'))
-                    db.execute('UPDATE metadata SET value=-1 WHERE key=?', ('current_tick',))
-                    current_tick = -1
                 if tick < current_tick:
                     return {'ok': False, 'error': 'stale_tick'}
                 if tick > current_tick:
@@ -223,19 +202,6 @@ def main():
     slots = threading.BoundedSemaphore(24)
     source_lock = threading.Lock()
     source_connections = {}
-    diagnostic_times = {}
-    diagnostic_lock = threading.Lock()
-
-    def diagnostic(reason, source, detail=''):
-        if args.service != 'padding_oracle':
-            return
-        now = time.monotonic()
-        with diagnostic_lock:
-            if now - diagnostic_times.get(reason, float('-inf')) < 1:
-                return
-            diagnostic_times[reason] = now
-        print(f'padding_oracle {reason} source={source} {detail}', file=sys.stderr, flush=True)
-
 
     def release_source(source):
         with source_lock:
@@ -250,8 +216,8 @@ def main():
             self.request.settimeout(25)
             try:
                 serve_stream(app, self.rfile, self.wfile)
-            except (OSError, ValueError) as exc:
-                diagnostic("connection_error", self.client_address[0], type(exc).__name__)
+            except (OSError, ValueError):
+                pass
 
     class Server(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
@@ -261,13 +227,11 @@ def main():
             source = address[0]
             with source_lock:
                 if source_connections.get(source, 0) >= MAX_CONNECTIONS_PER_SOURCE:
-                    diagnostic("source_limit", source, f"active={source_connections[source]}")
                     request.close()
                     return
                 source_connections[source] = source_connections.get(source, 0) + 1
             if not slots.acquire(blocking=False):
                 release_source(source)
-                diagnostic("global_limit", source, "capacity=24")
                 request.close()
                 return
             try:

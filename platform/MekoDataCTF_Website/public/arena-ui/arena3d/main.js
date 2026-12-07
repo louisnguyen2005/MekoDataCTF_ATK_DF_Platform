@@ -9,7 +9,7 @@ function load2D(reason) {
   const canvas = document.getElementById('arena-canvas');
   if (canvas) canvas.hidden = false;
   const script = document.createElement('script');
-  script.src = '/arena-ui/arena.js?v=compact-hit2';
+  script.src = '/arena-ui/arena.js?v=boss-sla2d1';
   document.head.appendChild(script);
 }
 
@@ -21,5 +21,5 @@ if (document.getElementById('arena')) {
   if (params.get('arena') === '2d') load2D('requested by ?arena=2d');
   else if (innerWidth < 900) load2D('narrow screen');
   else if (!hasWebGL2()) load2D('WebGL2 unavailable');
-  else import('./scene.js?v=boss-solid1').then(m => m.start()).catch(error => { console.error(error); load2D('3D start failed'); });
+  else import('./scene.js?v=fleet-white10').then(m => m.start()).catch(error => { console.error(error); load2D('3D start failed'); });
 }

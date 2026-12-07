@@ -254,8 +254,8 @@ def gateway(c, args):
 def ssh_ok(c):
     try:
         r = procs.run(['ssh', '-F', ssh_config_path(c),
-                       '-o', 'ConnectTimeout=15', '-o', 'BatchMode=yes', 'checker', 'echo SSH_OK'],
-                      timeout=40, cwd=c['ROOT'])
+                       '-o', 'ConnectTimeout=5', '-o', 'BatchMode=yes', 'checker', 'echo SSH_OK'],
+                      timeout=8, cwd=c['ROOT'])
         return r.returncode == 0 and 'SSH_OK' in r.stdout, (r.stderr.strip().splitlines() or [''])[-1]
     except (OSError, Exception) as exc:
         return False, str(exc)
@@ -265,6 +265,13 @@ def ssh_ok(c):
 def server(c, _args=None):
     if procs.run(['docker', 'version'], timeout=30).returncode != 0:
         sys.exit('Docker chưa chạy. Bật Docker (Desktop/daemon) rồi chạy lại.')
+    if not procs.IS_WINDOWS:
+        # Container checker chạy bằng user `nobody`; hộp thư RPC phải ghi được (world-writable).
+        for rpc in (Path(c['FORCAD']) / 'checkers').glob('*/rpc'):
+            try:
+                rpc.chmod(0o777)
+            except OSError:
+                pass
     print('Khởi động ForcAD (Docker)...')
     if compose(c, 'up', '-d', timeout=600).returncode != 0:
         sys.exit('Lỗi docker compose up. Xem: docker compose logs')

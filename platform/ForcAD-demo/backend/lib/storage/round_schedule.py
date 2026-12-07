@@ -7,7 +7,7 @@ tick, so the round lasts exactly round_time * ticks_per_round even when checks a
 check_seconds = 0: checks run after the tick and each tick starts when the last one ended.
 """
 MIN_ATTACK_SECONDS = 60
-DEFAULT_TIMING = {'tick_seconds': 300, 'round_minutes': 50, 'checker_seconds': 60}
+DEFAULT_TIMING = {'tick_seconds': 300, 'round_minutes': 50, 'checker_seconds': 30}
 
 
 def validate_timing(value):

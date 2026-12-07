@@ -87,6 +87,8 @@ def register(app):
         if not secret or not hmac.compare_digest(request.headers.get('X-Meko-Cleanup', ''), secret):
             abort(403)
         body = request.get_json()
+        if not isinstance(body, dict):
+            abort(400)
         try:
             return prune(body)
         except (KeyError, TypeError, ValueError):
@@ -108,8 +110,8 @@ def prune(body):
         db.execute('ATTACH DATABASE ? AS catalog', (str(data / 'catalog.sqlite3'),))
         with db:
             db.execute('BEGIN IMMEDIATE')
-            if body == {'end_competition': True}:
-                groups = db.execute("SELECT id FROM checker_groups WHERE mode='put'").fetchall()
+            if body.get('end_competition') is True:
+                groups = db.execute('SELECT id FROM checker_groups').fetchall()
             elif 'check_group' in body:
                 groups = db.execute("SELECT id FROM checker_groups WHERE id=? AND mode='check'", (body['check_group'],)).fetchall()
             elif 'discard_group' in body:
@@ -117,7 +119,7 @@ def prune(body):
             elif 'activate_group' in body:
                 group = body['activate_group']
                 row = db.execute("SELECT task FROM checker_groups WHERE id=? AND mode='put'", (group,)).fetchone()
-                if not row or row[0] not in ('idor', 'sqli', 'upload', 'jwt', 'backup'):
+                if not row or row[0] not in ('csrf', 'path_traversal', 'jwt', 'backup'):
                     abort(400)
                 task = row[0]
                 groups = db.execute('SELECT group_id FROM checker_active WHERE task=? AND group_id<>?', (task, group)).fetchall()
@@ -159,7 +161,7 @@ def prune(body):
                 db.execute('DELETE FROM checker_receipts WHERE key LIKE ?', (group + ':%',))
                 db.execute('DELETE FROM checker_groups WHERE id=?', (group,))
                 db.execute('DELETE FROM checker_active WHERE group_id=?', (group,))
-                if 'activate_group' in body or 'run_id' in body or 'end_competition' in body:
+                if 'activate_group' in body or 'run_id' in body:
                     db.execute('INSERT OR IGNORE INTO checker_retired VALUES(?)', (group,))
         for row in db.execute('SELECT path FROM checker_file_gc').fetchall():
             path = Path(row[0])

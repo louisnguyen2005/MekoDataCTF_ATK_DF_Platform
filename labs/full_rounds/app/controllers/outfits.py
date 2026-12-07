@@ -9,7 +9,7 @@ from models import Shop
 from models.outfits import OutfitStorage, StorageLimitReached
 from models.flags import is_competition_flag, managed_resource
 from lifecycle import track, prune
-from .common import page, patched, user_required
+from .common import page, user_required
 
 
 def register(app):
@@ -18,7 +18,6 @@ def register(app):
     def outfit_new():
         if request.method == "GET":
             return page("Tạo bộ phối đồ", form="outfit")
-        # Nhận manifest JSON mô tả bộ phối và tệp xem trước.
         upload = request.files.get("manifest")
         if not upload or not upload.filename or Path(upload.filename).suffix.lower() != ".json":
             abort(400)
@@ -38,13 +37,9 @@ def register(app):
         base = storage.designs.resolve()
         sandbox_root = storage.root.resolve()
         target = (base / manifest.get("preview_file", "")).resolve()
-        if patched("outfits") and not target.is_relative_to(base):
-            abort(400)
-        # Tệp xem trước phải nằm trong vùng dữ liệu simulation.
         if not target.is_relative_to(sandbox_root) or not target.is_file():
             abort(400)
         name = str(manifest.get("name", "Bộ phối mới"))[:80]
-        # Ghi chú stylist là dữ liệu riêng: không lưu vào designs hay bản manifest công khai.
         public_manifest = json.dumps(manifest, ensure_ascii=False)
         token = None
         manifest_path = None

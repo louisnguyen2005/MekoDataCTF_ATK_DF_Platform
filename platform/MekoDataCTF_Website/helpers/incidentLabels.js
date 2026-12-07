@@ -1,4 +1,6 @@
 const vi={
+ deleteAll:'Xóa tất cả sự cố',deletedAll:'Đã xóa tất cả báo cáo sự cố.',deleteAllConfirm:'Xóa TẤT CẢ sự cố của mọi đội, bao gồm phản hồi và tệp đính kèm, kể cả sự cố không nằm trong bộ lọc hiện tại? Không thể hoàn tác.',
+ actions:'Thao tác',delete:'Xóa',deleted:'Đã xóa báo cáo sự cố.',deleteConfirm:'Xóa sự cố này cùng toàn bộ phản hồi và tệp đính kèm? Không thể hoàn tác.',
  dropFiles:'Kéo thả bằng chứng vào đây',chooseFiles:'Chọn tệp',removeFile:'Bỏ tệp',slots:'Số tệp có thể thêm',audience:'Người nhận',toTeam:'Phản hồi cho đội',saveNote:'Lưu ghi chú',
  title:'Báo cáo sự cố',adminTitle:'Sự cố cuộc thi',new:'Gửi báo cáo sự cố',empty:'Chưa có báo cáo sự cố.',
  back:'Danh sách sự cố',submit:'Gửi báo cáo',team:'Đội',subject:'Tiêu đề',description:'Mô tả sự cố',
@@ -27,7 +29,8 @@ const vi={
  priorities:{low:'Thấp',normal:'Bình thường',high:'Cao'},
  kinds:{created:'Gửi báo cáo',comment:'Phản hồi',reply:'BTC phản hồi',admin_update:'BTC cập nhật xử lý',status:'Đổi trạng thái',attachment:'Thêm bằng chứng'},
 };
-const en={...vi,title:'Incident reports',adminTitle:'Competition incidents',new:'Report an incident',empty:'No incident reports.',back:'All incidents',submit:'Submit report',
+const en={
+ actions:'Actions',delete:'Delete',deleted:'Incident deleted.',deleteConfirm:'Delete this incident, all replies and attachments? This cannot be undone.',...vi,deleteAll:'Delete all incidents',deletedAll:'All incidents deleted.',deleteAllConfirm:'Delete ALL incidents from every team, including replies and attachments, regardless of current filters? This cannot be undone.',title:'Incident reports',adminTitle:'Competition incidents',new:'Report an incident',empty:'No incident reports.',back:'All incidents',submit:'Submit report',
  dropFiles:'Drop evidence files here',chooseFiles:'Choose files',removeFile:'Remove file',slots:'Files you can add',audience:'Audience',toTeam:'Reply to team',saveNote:'Save note',
  team:'Team',subject:'Title',description:'Description',category:'Category',impact:'Impact',service:'Challenge / service',detected:'Detected at',
  detectedHint:'Vietnam time (UTC+7).',descriptionHint:'Describe the steps, expected behavior and actual error. Do not include passwords, team tokens or flags.',

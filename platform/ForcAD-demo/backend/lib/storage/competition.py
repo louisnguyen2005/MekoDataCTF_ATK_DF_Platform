@@ -9,6 +9,7 @@ trong /api/admin/round-control/, "mode": "round1" trong /api/client/tick-status/
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
+from decimal import Decimal
 import json
 import secrets
 import time
@@ -100,10 +101,16 @@ def ensure_schema():
             PRIMARY KEY(team_id,task_id,tick))''')
         c.execute('''CREATE TABLE IF NOT EXISTS MekodataSLA (
             team_id INTEGER REFERENCES Teams(id), tick INTEGER NOT NULL,
-            status INTEGER NOT NULL, points INTEGER NOT NULL CHECK(points IN(0,1)),
+            status INTEGER NOT NULL, points NUMERIC(3,2) NOT NULL CHECK(points BETWEEN 0 AND 0.10),
             PRIMARY KEY(team_id,tick))''')
+        c.execute('ALTER TABLE MekodataSLA ALTER COLUMN points TYPE NUMERIC(3,2) USING points::numeric')
+        c.execute('ALTER TABLE MekodataSLA DROP CONSTRAINT IF EXISTS mekodatasla_points_check')
+        # Old rows used 1/0 for full/zero tick credit; migrate full-credit rows to 0.10.
+        c.execute('UPDATE MekodataSLA SET points=0.10 WHERE points=1')
+        c.execute('''ALTER TABLE MekodataSLA ADD CONSTRAINT mekodatasla_points_check
+                     CHECK(points BETWEEN 0 AND 0.10)''')
         # Theo dõi health liên tục trong tick (mô hình CyberRangeCZ): mỗi probe ~25-30s;
-        # downs>0 trong tick => MẤT TOÀN BỘ SLA của tick đó.
+        # Mỗi check lỗi trừ 0.01 trên tối đa 0.10 điểm SLA của tick.
         c.execute('''CREATE TABLE IF NOT EXISTS MekodataTickHealth (
             team_id INTEGER REFERENCES Teams(id), tick INTEGER NOT NULL,
             probes INTEGER NOT NULL DEFAULT 0, downs INTEGER NOT NULL DEFAULT 0,
@@ -234,6 +241,12 @@ def _checker_paths(settings):
     return [settings['prefix'] + task + '.py' for task in settings['tasks']]
 
 
+def _refresh_team_token_cache():
+    """Keep token lookups aligned after bulk activation changes to Teams."""
+    for team in storage.teams.get_all_teams():
+        storage.teams.update_team(team)
+
+
 def _write_slot(c, saved, slot, timing=None):
     current = saved[str(slot)]
     c.execute('UPDATE MekodataRound1 SET configured=true,archive_id=NULL,slot=%s,inactive_slots=%s::jsonb,'
@@ -249,8 +262,11 @@ def _write_slot(c, saved, slot, timing=None):
     c.execute('SELECT ip FROM Teams WHERE ip=ANY(%s)', (ips,))
     if sorted(row['ip'] for row in c.fetchall()) != sorted(ips):
         raise ValueError('Thiếu hoặc trùng IP đội cho lab ' + settings['title'] + '.')
+    c.execute('SELECT COUNT(*) AS active_count FROM Teams WHERE active AND ip=ANY(%s)', (ips,))
+    active_count = c.fetchone()['active_count']
+    if not lab_profile.POOL_MIN_TEAMS <= active_count <= lab_profile.POOL_MAX_TEAMS:
+        raise ValueError(f'Cần bật từ {lab_profile.POOL_MIN_TEAMS} đến {lab_profile.POOL_MAX_TEAMS} đội trong pool.')
     c.execute('UPDATE Tasks SET active=COALESCE(checker=ANY(%s),false)', (paths,))
-    c.execute('UPDATE Teams SET active=(ip=ANY(%s))', (ips,))
     c.execute('UPDATE GameConfig SET real_round=%s,round_time=%s,flag_lifetime=1,game_running=true WHERE id=1',
               (current['tick'], settings['round_time']))
     return current['tick']
@@ -314,10 +330,14 @@ def configure_slots(labs):
                     raise ValueError('Hãy lưu hồ sơ cuộc thi đang có trước khi đổi cấu hình hai vòng.')
             for settings in profiles:
                 _register_slot(c, settings)
+            default_ips = [ip for ip, name in profiles[0]['teams'].items()
+                           if name in profiles[0]['default_active_teams']]
+            c.execute('UPDATE Teams SET active=(ip=ANY(%s))', (default_ips,))
             timing = current.get('timing')
             saved = {slot: fresh_slot(name, int(slot), timing) for slot, name in labs.items()}
             _write_slot(c, saved, 1, timing)
             conn.commit()
+        _refresh_team_token_cache()
         _flush_score_cache(drop_tokens=False)
         from . import battle_log
         battle_log.append('slots_configured', {'labs': labs})
@@ -461,12 +481,14 @@ def prepare(lab=lab_profile.DEFAULT):
         known = {row[0] for row in c.fetchall()}
         c.execute('SELECT COUNT(*) FROM Teams WHERE active AND ip = ANY(%s)', (ips,))
         active = c.fetchone()[0]
+        default_ips = [ip for ip, name in chosen['teams'].items()
+                       if name in chosen['default_active_teams']]
     if chosen['create_teams']:
         for ip in ips:
             if ip not in known:
                 storage.teams.create_team(models.Team(id=None, name=chosen['teams'][ip], ip=ip,
                                                       token=models.Team.generate_token(),
-                                                      highlighted=False, active=True))
+                                                      highlighted=False, active=ip in default_ips))
     elif active != len(ips):
         raise ValueError(f'Cần đủ {len(ips)} đội có IP {ips[0]}–{ips[-1].rsplit(".", 1)[-1]}.')
     # Reuse the native task registration so TeamTasks/cache are initialized correctly.
@@ -482,12 +504,13 @@ def prepare(lab=lab_profile.DEFAULT):
                     gets=1, puts=1, places=1, checker_timeout=45, checker_type='hackerdom_pfr',
                     env_path='', default_score=0, get_period=0, active=index == 0))
     with utils.db_cursor() as (conn, c):
-        c.execute('UPDATE Tasks SET active=(checker LIKE %s)', (chosen['prefix'] + '%',))
-        c.execute('UPDATE Teams SET active=(ip = ANY(%s))', (ips,))
+        c.execute('UPDATE Tasks SET active=COALESCE(checker=ANY(%s),false)', (_checker_paths(chosen),))
+        c.execute('UPDATE Teams SET active=(ip=ANY(%s))', (default_ips,))
         c.execute('UPDATE GameConfig SET round_time=%s, flag_lifetime=1, game_running=true WHERE id=1', (chosen['round_time'],))
         # Fixed attack/defense scoring may produce a negative total.
         c.execute('ALTER TABLE TeamTasks DROP CONSTRAINT IF EXISTS teamtasks_score_check')
         conn.commit()
+    _refresh_team_token_cache()
     storage.caching.flush_tasks_cache()
     storage.caching.flush_teams_cache()
     utils.RedisStorage.get().delete(storage.keys.CacheKeys.game_config())
@@ -512,7 +535,7 @@ def next_full_round(lab, chosen):
         c.execute('SELECT checker FROM Tasks WHERE checker LIKE %s', (chosen['prefix'] + '%',))
         if {row['checker'] for row in c.fetchall()} != {chosen['prefix'] + task + '.py' for task in chosen['tasks']}:
             raise ValueError(f'Thiếu cấu hình checker của {chosen["title"]}.')
-        c.execute('UPDATE Tasks SET active=(checker LIKE %s)', (chosen['prefix'] + '%',))
+        c.execute('UPDATE Tasks SET active=COALESCE(checker=ANY(%s),false)', (_checker_paths(chosen),))
         c.execute('UPDATE GameConfig SET real_round=%s,round_time=%s WHERE id=1', (offset, chosen['round_time']))
         c.execute("""UPDATE MekodataRound1 SET lab=%s,phase='ready',started_at=NULL,finished_at=NULL,
                      deadline=NULL,remaining=NULL,prior_phase=NULL,last_probe=NULL,error='' WHERE id=1""", (lab,))
@@ -647,7 +670,7 @@ def health_probe(args):
 
 def run_health_probes(teams, tasks, tick):
     """Một lượt probe mọi đội; đội nào có task không UP => cộng 1 'down' cho (đội, tick).
-    downs>0 ở cuối tick sẽ làm mất toàn bộ SLA của tick đó."""
+    Ghi nhận lượt check cho SLA hiển thị theo từng dịch vụ."""
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(health_probe, [(t, k, tick) for t in teams for k in tasks]))
     with utils.db_cursor() as (conn, c):
@@ -665,8 +688,11 @@ def run_health_probes(teams, tasks, tick):
         # Hiển thị trên bảng: service nào probe ra non-UP thì gạt xuống DOWN và GIỮ tới hết tick.
         # status đã được reset về UP đầu tick (pha preparing), nên điều kiện <>UP chỉ sticky trong tick này.
         for tid, kid, v in results:
-            c.execute('UPDATE TeamTasks SET status=CASE WHEN status<>%s THEN status ELSE %s END '
-                      'WHERE team_id=%s AND task_id=%s', (TaskStatus.UP.value, v, tid, kid))
+            c.execute('''UPDATE TeamTasks
+                         SET status=CASE WHEN status<>%s THEN status ELSE %s END,
+                             checks=checks+1, checks_passed=checks_passed+%s
+                         WHERE team_id=%s AND task_id=%s''',
+                      (TaskStatus.UP.value, v, int(v == TaskStatus.UP.value), tid, kid))
         conn.commit()
     return results
 
@@ -740,7 +766,7 @@ def pump():
         schedule_puts(teams, tasks, s['tick'])
         storage.game.update_attack_data(s['tick'])
         # Sub-check health liên tục (~probe_seconds). Đặt mốc TRƯỚC khi probe (probe chặn lâu),
-        # tránh dồn probe. 1 lần DOWN trong tick sẽ làm mất toàn bộ SLA tick đó (xử ở phase checking).
+        # tránh dồn probe. Mỗi lần DOWN trong tick trừ 0.01 trên tối đa 0.10 SLA của tick (xử ở phase checking).
         probe_every = timing.get('probe_seconds') or 0
         if probe_every and now - (s.get('last_probe') or 0) >= probe_every:
             update(last_probe=now)
@@ -759,16 +785,17 @@ def pump():
         with utils.db_cursor() as (conn, c):
             for team in teams:
                 statuses = [v for tid, _, v in results if tid == team.id]
-                status = 101 if len(statuses) == len(tasks) and all(v == 101 for v in statuses) else (110 if 110 in statuses else 104)
-                # Mô hình CyberRangeCZ: chỉ cần 1 sub-probe DOWN trong tick là mất toàn bộ SLA tick đó.
+                final_up = len(statuses) == len(tasks) and all(v == 101 for v in statuses)
+                # Mỗi lượt check lỗi (sub-probe hoặc lượt chấm cuối) trừ 0.01 trên tối đa 0.10 SLA của tick.
                 c.execute('SELECT downs FROM MekodataTickHealth WHERE team_id=%s AND tick=%s', (team.id, tick))
                 hrow = c.fetchone()
-                had_down = bool(hrow and hrow[0] > 0)
-                status = 104 if had_down else status
-                points = int(status == 101)
+                probe_downs = int(hrow[0]) if hrow else 0
+                failed_checks = probe_downs + (0 if final_up else 1)
+                points = scoring.tick_sla_points(failed_checks)
+                status = 101 if failed_checks == 0 else (110 if 110 in statuses else 104)
                 c.execute('INSERT INTO MekodataSLA VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING tick', (team.id, tick, status, points))
                 if c.fetchone():
-                    c.execute('UPDATE TeamTasks SET score=score+%s WHERE team_id=%s AND task_id=%s', (points, team.id, min(t.id for t in tasks)))
+                    c.execute('UPDATE TeamTasks SET score=score+%s WHERE team_id=%s AND task_id=%s', (float(points), team.id, min(t.id for t in tasks)))
             conn.commit()
         if tick < offset + timing['ticks_per_round']:
             update(phase='ready', deadline=s['deadline'] if round_schedule.is_fixed(timing) else None)
@@ -834,9 +861,7 @@ def scores(lifecycle=None, *, cursor=None):
                 GROUP BY f.team_id
             ),
             sla AS (
-                SELECT team_id, SUM(l.points::numeric / COALESCE(
-                    (SELECT w.hi-w.lo+1 FROM slots w WHERE l.tick BETWEEN w.lo AND w.hi LIMIT 1),
-                    %(ticks)s)) AS n
+                SELECT team_id, SUM(l.points::numeric) AS n
                 FROM MekodataSLA l
                 WHERE NOT %(slot_mode)s OR EXISTS (SELECT 1 FROM slots w WHERE l.tick BETWEEN w.lo AND w.hi)
                 GROUP BY team_id
@@ -1000,7 +1025,8 @@ def recreate_from_archive(archive_id, verified_hosts):
                     first_lab = saved['1']['lab']
                 else:
                     first_lab = reset_round_profile(c, current_lab)
-                    c.execute('UPDATE Tasks SET active=(checker LIKE %s)', (lab_profile.get(first_lab)['prefix'] + '%',))
+                    c.execute('UPDATE Tasks SET active=COALESCE(checker=ANY(%s),false)',
+                              (_checker_paths(lab_profile.get(first_lab)),))
                 c.execute('SELECT id FROM Teams ORDER BY id')
                 for row in c.fetchall():
                     c.execute('UPDATE Teams SET token=%s WHERE id=%s', (secrets.token_hex(8), row['id']))
@@ -1040,9 +1066,12 @@ def restart_competition(*, cleanup_web=False):
         archive_id = archive_competition()
     archived = state()
     labs = {row['lab'] for row in slot_states(archived).values()} or {archived['lab']}
-    if cleanup_web and 'full_rounds' in labs:
-        from lib.helpers.crypto_reset import reset_web
-        reset_web(lab_profile.get('full_rounds'))
+    if 'full_rounds' in labs:
+        from lib.helpers.crypto_reset import reset_pwnrev
+        reset_pwnrev(lab_profile.get('full_rounds'))
+        if cleanup_web:
+            from lib.helpers.crypto_reset import reset_web
+            reset_web(lab_profile.get('full_rounds'))
     if 'full_rounds_crypto' in labs:
         from lib.helpers.crypto_reset import reset_all
         reset_all(lab_profile.get('full_rounds_crypto'))
@@ -1063,7 +1092,8 @@ def restart_competition(*, cleanup_web=False):
                 current_lab = current['lab']
                 first_lab = reset_round_profile(c, current_lab)
                 if first_lab != current_lab:
-                    c.execute('UPDATE Tasks SET active=(checker LIKE %s)', (lab_profile.get(first_lab)['prefix'] + '%',))
+                    c.execute('UPDATE Tasks SET active=COALESCE(checker=ANY(%s),false)',
+                              (_checker_paths(lab_profile.get(first_lab)),))
                 c.execute("UPDATE MekodataRound1 SET phase='ready',lab=%s,tick=0,started_at=NULL,finished_at=NULL,deadline=NULL,remaining=NULL,prior_phase=NULL,last_probe=NULL,error='',archive_id=NULL WHERE id=1", (first_lab,))
             c.execute('UPDATE GameConfig SET real_round=0,game_running=true WHERE id=1')
             c.execute('UPDATE MekodataRoundControl SET enabled=false,resetting=false,updated_at=now() WHERE id=1')

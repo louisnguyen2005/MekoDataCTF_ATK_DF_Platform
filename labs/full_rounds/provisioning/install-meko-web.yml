@@ -1,0 +1,175 @@
+---
+- name: Cài Meko Boutique vào từng VM đội
+  hosts: 'team1:team2:team3:team4:team5:team6:team7:team8:team9:team10'
+  become: true
+  gather_facts: false
+  vars:
+    meko_boutique_source: '{{ playbook_dir }}/../app'
+  tasks:
+    - name: Xác nhận máy có địa chỉ đội tương ứng
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in meko_addresses
+          - meko_addresses[inventory_hostname] == hostvars[inventory_hostname].user_network_ip
+
+    - name: Đảm bảo thư mục log của Apache tồn tại
+      ansible.builtin.file:
+        path: /var/log/apache2
+        state: directory
+        owner: root
+        group: adm
+        mode: '0750'
+      notify: Restart Apache
+
+    - name: Cài Apache, Waitress và runtime Web
+      ansible.builtin.apt:
+        name:
+          - apache2
+          - libapache2-mod-evasive
+          - python3
+          - python3-flask
+          - python3-waitress
+          - sudo
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Tạo tài khoản dịch vụ Meko Boutique
+      ansible.builtin.user:
+        name: meko-web
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+        group: users
+        groups: users
+        append: true
+
+    - name: Tạo thư mục cài đặt và dữ liệu Web
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: '{{ item.owner }}'
+        group: '{{ item.group }}'
+        mode: '{{ item.mode }}'
+      loop:
+        - {path: /opt/meko-boutique, owner: '{{ inventory_hostname }}', group: users, mode: '0775'}
+        - {path: /var/lib/meko-boutique, owner: meko-web, group: users, mode: '0700'}
+        - {path: /etc/meko-boutique, owner: root, group: root, mode: '0750'}
+
+    - name: Cài toàn bộ Web app từ app/
+      ansible.builtin.copy:
+        src: '{{ meko_boutique_source }}/'
+        dest: /opt/meko-boutique/
+        owner: '{{ inventory_hostname }}'
+        group: users
+        mode: 'u=rwX,g=rwX,o=rX'
+        directory_mode: '0775'
+      notify: Restart Meko Boutique
+
+    - name: Tạo mật khẩu ngẫu nhiên riêng của cửa hàng khi cài lần đầu
+      ansible.builtin.copy:
+        dest: /etc/meko-boutique/staff.env
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+        content: "MEKO_STAFF_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null length=64 chars=hexdigits') | hash('sha256') }}\n"
+      no_log: true
+      notify: Restart Meko Boutique
+
+    - name: Cài systemd unit cho cửa hàng
+      ansible.builtin.template:
+        src: templates/meko-boutique.service.j2
+        dest: /etc/systemd/system/meko-boutique.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart Meko Boutique
+
+    - name: Cài Apache reverse proxy cho HTTP cổng 80
+      ansible.builtin.copy:
+        dest: /etc/apache2/sites-available/meko-boutique.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          <VirtualHost *:{{ meko_boutique_health_port }}>
+            ServerName {{ meko_addresses[inventory_hostname] }}
+            ProxyPreserveHost On
+            ProxyPass / http://127.0.0.1:8080/
+            ProxyPassReverse / http://127.0.0.1:8080/
+            ErrorLog ${APACHE_LOG_DIR}/meko-error.log
+            CustomLog ${APACHE_LOG_DIR}/meko-access.log combined
+          </VirtualHost>
+      notify: Restart Apache
+
+    - name: Bật module Apache cho reverse proxy
+      ansible.builtin.command:
+        argv: [/usr/sbin/a2enmod, '{{ item }}']
+      loop: [proxy, proxy_http, headers]
+      register: meko_apache_module
+      changed_when: "'already enabled' not in meko_apache_module.stdout"
+      notify: Restart Apache
+
+    - name: Tắt Apache site mặc định
+      ansible.builtin.file:
+        path: /etc/apache2/sites-enabled/000-default.conf
+        state: absent
+      notify: Restart Apache
+
+    - name: Bật site Meko Boutique
+      ansible.builtin.file:
+        src: /etc/apache2/sites-available/meko-boutique.conf
+        dest: /etc/apache2/sites-enabled/meko-boutique.conf
+        state: link
+        owner: root
+        group: root
+      notify: Restart Apache
+
+    - name: Cho phép đội khởi động lại dịch vụ Boutique của mình
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/meko-team-web
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
+        content: "{{ inventory_hostname }} ALL=(root) NOPASSWD: /usr/bin/systemctl restart meko-boutique.service\n"
+
+    - name: Bật và khởi chạy Meko Boutique cùng Apache
+      ansible.builtin.systemd:
+        name: '{{ item }}'
+        daemon_reload: true
+        enabled: true
+        state: started
+      loop: [meko-boutique.service, apache2.service]
+
+    - name: Áp dụng các lần khởi động lại trước khi kiểm tra Web
+      ansible.builtin.meta: flush_handlers
+
+    - name: Kiểm tra health cục bộ của Web trên HTTP 80
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ meko_boutique_health_port }}{{ meko_boutique_health_path }}'
+        follow_redirects: none
+        use_proxy: false
+        status_code: 200
+        timeout: 5
+      register: meko_local_boutique_health
+      retries: 10
+      delay: 2
+      until: >-
+        meko_local_boutique_health.status == 200 and
+        (meko_local_boutique_health.json | default({})).get('team') == inventory_hostname
+
+  handlers:
+    - name: Restart Meko Boutique
+      ansible.builtin.systemd:
+        name: meko-boutique.service
+        daemon_reload: true
+        state: restarted
+
+    - name: Restart Apache
+      ansible.builtin.systemd:
+        name: apache2.service
+        daemon_reload: true
+        enabled: true
+        state: restarted

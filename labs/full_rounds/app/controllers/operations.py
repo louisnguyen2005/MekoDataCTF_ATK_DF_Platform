@@ -9,15 +9,13 @@ from models.flags import is_checker_marker, is_competition_flag
 from lifecycle import track
 from settings import VIP_RANK
 from security import auth_failed, auth_succeeded, is_auth_limited
-from .common import page, patched, staff_required
+from .common import page, staff_required
 
 
 def register(app):
     @app.get("/exports/operations.sql")
     def operations_export():
         # Xuất các bản ghi đối soát vận hành.
-        if patched("operations") and session.get("staff") is not True:
-            abort(404)
         with Shop() as db:
             rows = db.list_reconciliations().fetchall()
         marker_refs = [row['ref'] for row in rows if is_checker_marker(row['value'])]

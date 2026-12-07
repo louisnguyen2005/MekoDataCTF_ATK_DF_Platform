@@ -6,7 +6,7 @@ from flask import abort, redirect, request, session, url_for
 from models import Shop
 from models.flags import is_competition_flag
 from lifecycle import track
-from .common import page, patched, user_required, _cart_items
+from .common import page, user_required, _cart_items
 
 
 def register(app):
@@ -72,7 +72,7 @@ def register(app):
             order = db.find_order((order_id,)).fetchone()
             if not order:
                 abort(404)
-            if patched("invoices") and order["user_id"] != session["uid"]:
+            if order['user_id'] != session['uid']:
                 abort(403)
             lines = db.list_order_items((order_id,)).fetchall()
         response = page("Hóa đơn", invoice=order, invoice_items=lines)

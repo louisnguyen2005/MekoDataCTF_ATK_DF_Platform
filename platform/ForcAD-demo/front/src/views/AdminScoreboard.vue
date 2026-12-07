@@ -11,7 +11,12 @@
                 <button class="btn" @click="createTask">
                     <i class="fas fa-plus" /> Thêm dịch vụ
                 </button>
-                <button class="btn btn-primary" @click="createTeam">
+                <button
+                    class="btn btn-primary"
+                    :disabled="teamLimitReached"
+                    :title="teamLimitReached ? 'Đã đạt giới hạn 10 đội đang thi.' : 'Tạo đội từ trang quản trị.'"
+                    @click="createTeam"
+                >
                     <i class="fas fa-plus" /> Thêm đội
                 </button>
             </div>
@@ -19,7 +24,7 @@
         <p class="page-hint">
             <i class="fas fa-edit" /> cạnh tên đội hoặc dịch vụ để sửa (token, IP,
             bật/tắt). <i class="fas fa-history" /> trong từng ô để xem lịch sử
-            checker của đội ở dịch vụ đó.
+            checker của đội ở dịch vụ đó. Đang thi {{ activeTeamsCount }}/10 đội.
         </p>
         <host-control />
         <statuses />
@@ -31,12 +36,23 @@
 import AdminScoreboard from '@/components/Admin/Scoreboard.vue';
 import HostControl from '@/components/Admin/HostControl.vue';
 import Statuses from '@/components/General/Statuses.vue';
+import { mapState } from 'vuex';
 
 export default {
     components: {
         AdminScoreboard,
         HostControl,
         Statuses,
+    },
+
+    computed: {
+        ...mapState(['teams']),
+        activeTeamsCount: function () {
+            return (this.teams || []).filter((team) => team.active !== false).length;
+        },
+        teamLimitReached: function () {
+            return this.activeTeamsCount >= 10;
+        },
     },
 
     methods: {

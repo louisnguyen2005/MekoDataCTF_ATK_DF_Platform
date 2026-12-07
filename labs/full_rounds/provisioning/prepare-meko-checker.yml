@@ -1,0 +1,179 @@
+---
+- name: Cài checker và đọc cấu hình bí mật từ các VM đội
+  hosts: checker
+  become: true
+  gather_facts: false
+  vars:
+    meko_web_checker_source: '{{ playbook_dir }}/../checker'
+    meko_crypto_source: '{{ playbook_dir }}/../round2/crypto_ad'
+    meko_pwnrev_source: '{{ playbook_dir }}/../challenges'
+    meko_checker_teams: [team1, team2, team3, team4, team5, team6, team7, team8, team9, team10]
+  tasks:
+    - name: Cài Python và thư viện xác minh Crypto
+      ansible.builtin.apt:
+        name: [python3, python3-ecdsa, python3-pycryptodome]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Đọc bí mật dịch vụ Web trên từng đội
+      ansible.builtin.slurp:
+        src: /etc/meko-boutique/staff.env
+      delegate_to: '{{ item }}'
+      loop: '{{ meko_checker_teams }}'
+      register: meko_web_secrets
+      no_log: true
+
+    - name: Đọc token quản trị Crypto trên từng đội
+      ansible.builtin.slurp:
+        src: /etc/meko-crypto/service.json
+      delegate_to: '{{ item }}'
+      loop: '{{ meko_checker_teams }}'
+      register: meko_crypto_secrets
+      no_log: true
+
+    - name: Đọc token flag agent Pwn/Rev trên từng đội
+      ansible.builtin.slurp:
+        src: /etc/meko-challenges/agent.json
+      delegate_to: '{{ item }}'
+      loop: '{{ meko_checker_teams }}'
+      register: meko_pwnrev_secrets
+      no_log: true
+
+    - name: Dựng cấu hình checker Web theo IP đội
+      ansible.builtin.set_fact:
+        meko_web_checker_teams: >-
+          {{ meko_web_checker_teams | default({}) | combine({
+            meko_addresses[item.item]: {
+              'url': 'http://' ~ meko_addresses[item.item],
+              'team': item.item,
+              'staff_password': (item.content | b64decode | trim | split('=') | last)
+            }
+          }) }}
+      loop: '{{ meko_web_secrets.results }}'
+      no_log: true
+
+    - name: Dựng cấu hình checker Crypto theo IP đội
+      ansible.builtin.set_fact:
+        meko_crypto_checker_teams: >-
+          {{ meko_crypto_checker_teams | default({}) | combine({
+            meko_addresses[item.item]: {
+              'host': meko_addresses[item.item],
+              'token': ((item.content | b64decode | from_json).admin_token),
+              'ports': {'curveball': 9011, 'padding_oracle': 9012, 'rsa_broadcast': 9013}
+            }
+          }) }}
+      loop: '{{ meko_crypto_secrets.results }}'
+      no_log: true
+
+    - name: Dựng cấu hình checker Pwn/Rev theo IP đội
+      ansible.builtin.set_fact:
+        meko_pwnrev_checker_teams: >-
+          {{ meko_pwnrev_checker_teams | default({}) | combine({
+            meko_addresses[item.item]: {
+              'host': meko_addresses[item.item],
+              'agent_port': 9021,
+              'token': ((item.content | b64decode | from_json).token),
+              'ports': {'veighty_machinery': 31337, 'treasury': 31338, 'string_cheese': 31339}
+            }
+          }) }}
+      loop: '{{ meko_pwnrev_secrets.results }}'
+      no_log: true
+
+    - name: Tạo thư mục runtime và cấu hình checker
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '{{ item.mode }}'
+      loop:
+        - {path: /opt/meko-checker, mode: '0755'}
+        - {path: /opt/crypto-checker, mode: '0755'}
+        - {path: /opt/pwnrev-checker, mode: '0755'}
+        - {path: /opt/pwnrev-checker/rev/string-cheese, mode: '0755'}
+        - {path: /etc/meko-checker, mode: '0700'}
+        - {path: /etc/crypto-checker, mode: '0700'}
+        - {path: /etc/pwnrev-checker, mode: '0700'}
+
+    - name: Cài agent và bộ kiểm tra Web
+      ansible.builtin.copy:
+        src: '{{ meko_web_checker_source }}/{{ item }}'
+        dest: '/opt/meko-checker/{{ item }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop: [agent.py, forcad.py, meko_checker.py]
+
+    - name: Cài agent và giao thức Crypto
+      ansible.builtin.copy:
+        src: '{{ meko_crypto_source }}/{{ item }}'
+        dest: '/opt/crypto-checker/{{ item }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop: [agent.py, protocol.py]
+
+    - name: Cài checker Pwn/Rev và solver Rev
+      ansible.builtin.copy:
+        src: '{{ item.src }}'
+        dest: '{{ item.dest }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - {src: '{{ meko_pwnrev_source }}/checker.py', dest: /opt/pwnrev-checker/checker.py}
+        - {src: '{{ meko_pwnrev_source }}/rev/string-cheese/reference.py', dest: /opt/pwnrev-checker/rev/string-cheese/reference.py}
+
+    - name: Cài các module tham chiếu Crypto cho checker
+      ansible.builtin.copy:
+        src: '{{ meko_crypto_source }}/challenges/'
+        dest: /opt/crypto-checker/challenges/
+        owner: root
+        group: root
+        mode: 'u=rwX,go=rX'
+        directory_mode: '0755'
+
+    - name: Ghi cấu hình riêng cho Web checker
+      ansible.builtin.copy:
+        dest: /etc/meko-checker/config.json
+        owner: root
+        group: root
+        mode: '0600'
+        content: '{{ {"timeout": 5, "teams": meko_web_checker_teams} | to_nice_json }}'
+      no_log: true
+
+    - name: Ghi cấu hình riêng cho Crypto checker
+      ansible.builtin.copy:
+        dest: /etc/crypto-checker/config.json
+        owner: root
+        group: root
+        mode: '0600'
+        content: '{{ {"timeout": 4, "teams": meko_crypto_checker_teams} | to_nice_json }}'
+      no_log: true
+
+    - name: Ghi cấu hình riêng cho Pwn/Rev checker
+      ansible.builtin.copy:
+        dest: /etc/pwnrev-checker/config.json
+        owner: root
+        group: root
+        mode: '0600'
+        content: '{{ {"timeout": 5, "teams": meko_pwnrev_checker_teams} | to_nice_json }}'
+      no_log: true
+
+    - name: Kiểm tra cú pháp các agent checker
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -m
+          - py_compile
+          - '{{ item }}'
+      loop:
+        - /opt/meko-checker/agent.py
+        - /opt/meko-checker/forcad.py
+        - /opt/meko-checker/meko_checker.py
+        - /opt/crypto-checker/agent.py
+        - /opt/crypto-checker/protocol.py
+        - /opt/pwnrev-checker/checker.py
+        - /opt/pwnrev-checker/rev/string-cheese/reference.py
+      changed_when: false

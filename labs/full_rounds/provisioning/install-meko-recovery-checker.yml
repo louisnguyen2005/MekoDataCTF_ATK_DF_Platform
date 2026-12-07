@@ -1,0 +1,25 @@
+---
+- name: Cài kho mirror phiên bản trên VM checker
+  hosts: checker
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Tạo thư mục quản lý và mirror root-only
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop:
+        - /usr/local/lib/meko-recovery
+        - /var/lib/meko-recovery
+        - /var/lib/meko-recovery/mirror
+
+    - name: Cài bộ nhận và kiểm tra archive
+      ansible.builtin.copy:
+        src: files/meko-recovery-mirror.py
+        dest: /usr/local/lib/meko-recovery/mirror.py
+        owner: root
+        group: root
+        mode: '0700'

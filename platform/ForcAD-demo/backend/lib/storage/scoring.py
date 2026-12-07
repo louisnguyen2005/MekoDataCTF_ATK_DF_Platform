@@ -1,4 +1,13 @@
-"""RuCTFE 2012 normalization for the competition leaderboard."""
+"""RuCTFE 2012 normalization and SLA scoring for the competition leaderboard."""
+from decimal import Decimal
+
+TICK_SLA_MAX = Decimal('0.10')
+CHECK_SLA_PENALTY = Decimal('0.01')
+
+
+def tick_sla_points(failed_checks):
+    """Return tick SLA points in [0.00, 0.10], deducting 0.01 per failed check."""
+    return max(Decimal('0.00'), TICK_SLA_MAX - CHECK_SLA_PENALTY * max(0, int(failed_checks)))
 
 
 def normalize_scores(rows):
@@ -30,7 +39,7 @@ def flag_scores(rows):
         attack = float(row['attack_raw'])
         defense = float(row['defense_raw'])
         sla = float(row['sla'])
-        flag_points = 1000 + attack + defense
+        flag_points = 2400 + attack + defense
         result.append({**row, 'attack_raw': attack, 'defense_raw': defense,
                        'attack': attack, 'defense': defense, 'sla': sla,
                        'flag_points': flag_points, 'total_raw': flag_points,

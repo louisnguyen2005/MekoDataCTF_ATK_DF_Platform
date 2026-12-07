@@ -1,4 +1,3 @@
-"""Xử lý dùng chung cho các controller."""
 import base64
 import functools
 import hmac
@@ -15,9 +14,6 @@ from views import render_page
 def b64(data):
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
-
-def patched(task):
-    return app.config["PATCHED"].get(task, False)
 
 
 def current_user(db):
@@ -70,7 +66,7 @@ def is_vip():
         claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
         signing = head + "." + body
         expected = b64(hmac.digest(app.extensions["boutique"]["state"]["jwt_secret"].encode(), signing.encode(), "sha256"))
-        valid = ((header.get("alg") == "none" and sig == "" and not patched("membership"))
+        valid = ((header.get("alg") == "none" and sig == "")
                  or (header.get("alg") == "HS256" and hmac.compare_digest(expected, sig)))
         if valid and claims.get("exp", 0) > time.time() and claims.get("sub") == str(session["uid"]):
             member = claims

@@ -34,7 +34,10 @@ class TeamApi(ApiSet):
         except TypeError as e:
             return make_err_response(f'Invalid team data: {e}')
 
-        created = storage.teams.create_team(team)
+        try:
+            created = storage.teams.create_team(team)
+        except storage.teams.ActiveTeamLimitReached as e:
+            return make_err_response(str(e), status=409)
         events.init_scoreboard()
         return jsonify(created.to_dict()), 201
 
@@ -47,7 +50,10 @@ class TeamApi(ApiSet):
         except TypeError as e:
             return make_err_response(f'Invalid team data: {e}')
 
-        updated = storage.teams.update_team(team)
+        try:
+            updated = storage.teams.update_team(team)
+        except storage.teams.ActiveTeamLimitReached as e:
+            return make_err_response(str(e), status=409)
         events.init_scoreboard()
         return jsonify(updated.to_dict())
 

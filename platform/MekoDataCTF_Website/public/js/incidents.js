@@ -1,4 +1,9 @@
 (() => {
+  document.querySelectorAll('.incident-quick-status select[name="status"]').forEach(select => {
+    select.addEventListener('change', () => {
+      if (select.value && select.form.reportValidity()) select.form.requestSubmit();
+    });
+  });
   document.querySelectorAll('.evidence-picker').forEach(picker => {
     if (typeof DataTransfer !== 'function') return;
     const zone = picker.querySelector('.evidence-drop');

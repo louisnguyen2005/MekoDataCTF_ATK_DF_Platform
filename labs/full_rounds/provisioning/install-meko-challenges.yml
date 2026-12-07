@@ -1,0 +1,214 @@
+---
+- name: Cài dịch vụ Pwn/Rev cô lập cho từng đội
+  hosts: 'team1:team2:team3:team4:team5:team6:team7:team8:team9:team10'
+  become: true
+  gather_facts: false
+  vars:
+    meko_challenge_source: '{{ playbook_dir }}/../challenges'
+    meko_challenge_runtime: /opt/meko-challenges
+    meko_challenge_flags: /var/lib/meko-challenges
+    meko_challenge_ports:
+      veighty_machinery: 31337
+      treasury: 31338
+      string_cheese: 31339
+  tasks:
+    - name: Cài Docker Engine và Compose
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Khởi chạy Docker
+      ansible.builtin.systemd:
+        name: docker.service
+        enabled: true
+        state: started
+
+    - name: Tạo thư mục runtime và cờ
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '{{ item.mode }}'
+      loop:
+        - {path: '{{ meko_challenge_runtime }}', mode: '0755'}
+        - {path: /etc/meko-challenges, mode: '0700'}
+        - {path: '{{ meko_challenge_flags }}', mode: '0700'}
+        - {path: '{{ meko_challenge_flags }}/rev', mode: '0755'}
+
+    - name: Sao chép Dockerfiles, binary và bộ chạy thử thách
+      ansible.builtin.copy:
+        src: '{{ meko_challenge_source }}/'
+        dest: '{{ meko_challenge_runtime }}/'
+        owner: root
+        group: root
+        mode: 'u=rwX,go=rX'
+        directory_mode: '0755'
+      notify:
+        - Restart Meko Pwn/Rev services
+        - Restart Meko challenge flag agent
+
+    - name: Tạo file cờ ban đầu để Docker bind mount đúng kiểu file
+      ansible.builtin.copy:
+        dest: '{{ item }}'
+        content: "MekoDataCTF{awaiting_put}\n"
+        owner: '10001'
+        group: '10001'
+        mode: '0400'
+        force: false
+      loop:
+        - '{{ meko_challenge_flags }}/veighty.flag'
+        - '{{ meko_challenge_flags }}/treasury.flag'
+        - '{{ meko_challenge_flags }}/rev/flag.txt'
+      notify: Restart Meko Pwn/Rev services
+
+    - name: Bảo đảm file cờ chỉ đọc được bởi UID challenge trong container
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: file
+        owner: '10001'
+        group: '10001'
+        mode: '0400'
+      loop:
+        - '{{ meko_challenge_flags }}/veighty.flag'
+        - '{{ meko_challenge_flags }}/treasury.flag'
+        - '{{ meko_challenge_flags }}/rev/flag.txt'
+
+    - name: Kiểm tra flag agent config hiện có để giữ nguyên token
+      ansible.builtin.stat:
+        path: /etc/meko-challenges/agent.json
+      register: meko_challenge_agent_config_stat
+
+    - name: Đọc token hiện có của flag agent
+      ansible.builtin.slurp:
+        src: /etc/meko-challenges/agent.json
+      when: meko_challenge_agent_config_stat.stat.exists
+      register: meko_challenge_agent_config_slurp
+      no_log: true
+
+    - name: Giữ token cũ hoặc tạo token riêng khi cài lần đầu
+      ansible.builtin.set_fact:
+        meko_challenge_agent_token: >-
+          {{ (meko_challenge_agent_config_slurp.content | b64decode | from_json).token
+             if meko_challenge_agent_config_stat.stat.exists
+             else lookup('ansible.builtin.password', '/dev/null length=48 chars=ascii_letters,digits') }}
+      no_log: true
+
+    - name: Cập nhật cấu hình flag agent mà không đổi token hiện có
+      ansible.builtin.copy:
+        dest: /etc/meko-challenges/agent.json
+        owner: root
+        group: root
+        mode: '0600'
+        force: true
+        content: >-
+          {{ {'token': meko_challenge_agent_token,
+              'uid': 10001, 'gid': 10001, 'mode': 256,
+              'targets': {
+                'veighty': meko_challenge_flags ~ '/veighty.flag',
+                'treasury': meko_challenge_flags ~ '/treasury.flag',
+                'rev': meko_challenge_flags ~ '/rev/flag.txt'
+              }} | to_nice_json }}
+      no_log: true
+      notify: Restart Meko challenge flag agent
+
+    - name: Tạo biến môi trường cho bind mount
+      ansible.builtin.copy:
+        dest: /etc/meko-challenges/compose.env
+        owner: root
+        group: root
+        mode: '0600'
+        content: |
+          VEIGHTY_FLAG_FILE={{ meko_challenge_flags }}/veighty.flag
+          TREASURY_FLAG_FILE={{ meko_challenge_flags }}/treasury.flag
+          REV_CHALLENGE_DIR={{ meko_challenge_flags }}/rev
+
+    - name: Cài service systemd cho flag agent
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/meko-challenge-flag-agent.service
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Meko Pwn/Rev tick flag agent
+          After=network.target
+
+          [Service]
+          Type=simple
+          User=root
+          ExecStart=/usr/bin/python3 {{ meko_challenge_runtime }}/flag_agent.py --config /etc/meko-challenges/agent.json --host 0.0.0.0 --port 9021
+          Restart=on-failure
+          RestartSec=2
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+          ProtectKernelTunables=true
+          ProtectControlGroups=true
+          NoNewPrivileges=true
+          ReadWritePaths={{ meko_challenge_flags }}
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart Meko challenge flag agent
+
+    - name: Cài service systemd cho các container thử thách
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/meko-challenges.service
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Meko Pwn and Rev challenge containers
+          Requires=docker.service
+          After=docker.service network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          WorkingDirectory={{ meko_challenge_runtime }}
+          ExecStart=/usr/bin/docker compose --env-file /etc/meko-challenges/compose.env -f {{ meko_challenge_runtime }}/compose.yml up --build --detach --remove-orphans
+          ExecStop=/usr/bin/docker compose --env-file /etc/meko-challenges/compose.env -f {{ meko_challenge_runtime }}/compose.yml down
+          TimeoutStartSec=0
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart Meko Pwn/Rev services
+
+    - name: Bật và khởi chạy flag agent
+      ansible.builtin.systemd:
+        name: meko-challenge-flag-agent.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Bật và khởi chạy các challenge container
+      ansible.builtin.systemd:
+        name: meko-challenges.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Xác nhận agent flag lắng nghe
+      ansible.builtin.wait_for:
+        host: '{{ meko_addresses[inventory_hostname] }}'
+        port: 9021
+        state: started
+        timeout: 20
+
+  handlers:
+    - name: Restart Meko Pwn/Rev services
+      ansible.builtin.systemd:
+        name: meko-challenges.service
+        daemon_reload: true
+        state: restarted
+
+    - name: Restart Meko challenge flag agent
+      ansible.builtin.systemd:
+        name: meko-challenge-flag-agent.service
+        daemon_reload: true
+        state: restarted

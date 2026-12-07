@@ -70,7 +70,7 @@
     <% if(uploadsPaused){ %><p><%= L.uploadsPaused %></p><% } else if(remainingFiles > 0){ %><%- include('evidencePicker', {limit: remainingFiles, required: false}) %><% } %>
     <button class="incident-button primary"><span class="send-reply"><%= L.send %></span><% if(adminMode){ %><span class="save-note"><%= L.saveNote %></span><% } %></button></form>
   <% } else { %><p class="incident-notice"><%= L.closedHint %></p><% } %>
-  <% if(!adminMode&&row.status==='resolved'){ %><form action="<%= base %>/<%= row.id %>/close" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="incident-button primary"><%= L.confirmClose %></button></form><% } %>
+  <% if(!adminMode&&row.status==='resolved'){ %><form action="<%= base %>/<%= row.id %>/close" method="post" class="incident-close-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="incident-button primary"><%= L.confirmClose %></button></form><% } %>
   </section>
 
   <% if(adminMode){ %><div class="incident-card"><h2><%= L.handling %></h2><form action="<%= base %>/<%= row.id %>/status" method="post" class="incident-form">

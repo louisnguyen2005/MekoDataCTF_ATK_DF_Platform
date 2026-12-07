@@ -187,3 +187,9 @@
 .discussion-audience input:focus-visible + span { outline: 2px solid #178293; outline-offset: 2px; }
 .discussion-compose .save-note, .discussion-compose:has(input[value="1"]:checked) .send-reply { display: none; }
 .discussion-compose:has(input[value="1"]:checked) .save-note { display: inline; }
+
+.incident-shell .incident-status.state-acknowledged{background:#e1edff;color:#173d73}.incident-shell .incident-status.state-waiting{background:#fff1cc;color:#704600}
+
+.incident-shell .incident-quick-status{display:flex;flex-direction:column;align-items:flex-start;gap:10px}.incident-quick-status select{min-width:140px}.incident-quick-status button{white-space:nowrap}
+
+.incident-shell .incident-close-form{margin-top:16px}

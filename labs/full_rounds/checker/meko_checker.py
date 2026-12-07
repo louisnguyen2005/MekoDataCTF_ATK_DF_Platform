@@ -1,12 +1,9 @@
 """Logic check/put/get của Meko Boutique cho ForcAD; chỉ dùng thư viện chuẩn.
 
-Flag đi qua chức năng thường của cửa hàng như khách hàng và nhân viên.
-Các request được ký để dịch vụ theo dõi và dọn tài nguyên checker.
+Checker đi qua chức năng thường của cửa hàng như khách hàng và nhân viên, không dùng API riêng.
 Checker không kiểm tra lỗ hổng còn tồn tại, nên đội vá đúng vẫn được UP.
 """
 import html
-import hashlib
-import hmac
 import http.client
 import http.cookiejar
 import json
@@ -50,20 +47,17 @@ class Response:
 class Client:
     """Một phiên trình duyệt riêng, có cookie và không tự theo redirect."""
 
-    def __init__(self, base, timeout, metadata=None, secret=''):
+    def __init__(self, base, timeout):
         self.base = base.rstrip("/")
         self.timeout = timeout
-        self.metadata, self.secret = metadata, secret
         self.user_agent = random.choice(USER_AGENTS)
         self.opener = build_opener(ProxyHandler({}), NoRedirect(),
                                    HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def request(self, path, form=None, upload=None):
-        headers = {"User-Agent": self.user_agent}
-        if self.metadata:
-            raw = json.dumps(self.metadata, sort_keys=True, separators=(',', ':'))
-            headers['X-Meko-Lifecycle'] = raw
-            headers['X-Meko-Signature'] = hmac.new(self.secret.encode(), raw.encode(), 'sha256').hexdigest()
+        headers = {"User-Agent": self.user_agent,
+                   "Origin": self.base,
+                   "Referer": self.base + "/"}
         data = None
         if upload is not None:
             boundary = "----meko" + secrets.token_hex(12)
@@ -78,8 +72,7 @@ class Client:
             try:
                 with self.opener.open(Request(self.base + path, data=data, headers=headers),
                                       timeout=self.timeout) as reply:
-                    response = Response(reply.status, reply.headers,
-                                        reply.read() if path == '/exports/operations.sql' else reply.read(MAX_BODY))
+                    response = Response(reply.status, reply.headers, reply.read(MAX_BODY))
             except HTTPError as exc:
                 with exc:
                     response = Response(exc.code, exc.headers, exc.read(MAX_BODY))
@@ -111,13 +104,12 @@ def marker():
 class Service:
     """Các bước dùng chung. Lớp con cài đặt check, put, get cho một loại dữ liệu."""
 
-    def __init__(self, base, team=None, staff_password="", timeout=5, metadata=None):
+    def __init__(self, base, team=None, staff_password="", timeout=5):
         self.base, self.team = base, team
         self.staff_password, self.timeout = staff_password, timeout
-        self.metadata = metadata
 
     def client(self):
-        return Client(self.base, self.timeout, self.metadata, self.staff_password)
+        return Client(self.base, self.timeout)
 
     def health(self):
         client = self.client()
@@ -136,9 +128,8 @@ class Service:
     def customer(self):
         """Đăng ký tài khoản mới, trả về phiên đã đăng nhập và thông tin đăng nhập."""
         client = self.client()
-        seed = hmac.new(self.staff_password.encode(), self.metadata['group'].encode(), 'sha256').hexdigest()
-        username = "khach-" + seed[:24]
-        password = seed[24:]
+        username = "khach-" + secrets.token_hex(8)
+        password = secrets.token_urlsafe(18)
         response = client.request("/register", {"username": username, "password": password,
                                                 "name": "Khach " + secrets.token_hex(3),
                                                 "email": username + "@example.test"})
@@ -173,81 +164,40 @@ class Service:
             raise Verdict(CORRUPT, "Flag missing", f"HTTP {response.status}")
 
 
-class Idor(Service):
-    """Ghi chú đơn hàng: chủ đơn đọc lại trên hóa đơn."""
+class Csrf(Service):
+    """Hồ sơ hội viên: kiểm tra thao tác cập nhật hồ sơ theo phiên đăng nhập."""
 
     @staticmethod
-    def order(client, memo):
-        product = random.randint(1, 6)
-        expect_redirect = client.request(f"/cart/add/{product}", {"quantity": "1"})
-        if expect_redirect.status != 302:
-            raise Verdict(MUMBLE, "Add to cart failed", f"HTTP {expect_redirect.status}")
-        response = client.request("/checkout", {"memo": memo})
-        return int(location_match(response, r"/account/orders/(\d+)/invoice", "Checkout failed"))
+    def update(client, value):
+        form = expect(client.request("/account"), 200, "Account page failed")
+        fields = {"name": value, "email": value + "@example.test", "address": value}
+        # A team may patch the CSRF flaw; send a form token if its page exposes one.
+        token = re.search(r'<input[^>]+name=["\\\']csrf_token["\\\'][^>]+value=["\\\']([^"\\\']+)',
+                          form.text, re.I)
+        if token:
+            fields["csrf_token"] = html.unescape(token.group(1))
+        response = client.request("/account/update", fields)
+        if response.status != 302:
+            raise Verdict(MUMBLE, "Profile update failed", f"HTTP {response.status}")
+        return expect(client.request("/account"), 200, "Updated account page failed")
 
     def check(self):
         client, _ = self.customer()
-        memo = marker()
-        order_id = self.order(client, memo)
-        invoice = expect(client.request(f"/account/orders/{order_id}/invoice"), 200, "Invoice failed")
-        if memo not in invoice.text:
-            raise Verdict(MUMBLE, "Order memo missing")
-        orders = expect(client.request("/account/orders"), 200, "Order list failed")
-        if f"/account/orders/{order_id}/invoice" not in orders.text:
-            raise Verdict(MUMBLE, "Order missing from list")
+        value = marker()
+        if value not in self.update(client, value).text:
+            raise Verdict(MUMBLE, "Profile update was not retained")
 
     def put(self, flag):
         client, private = self.customer()
-        order_id = self.order(client, flag)
-        self.require_flag(client.request(f"/account/orders/{order_id}/invoice"), flag)
-        return {"order_id": order_id}, private | {"id": order_id}
+        self.require_flag(self.update(client, flag), flag)
+        return {"account": private["u"]}, private
 
     def get(self, private, flag):
-        client = self.owner(private)
-        self.require_flag(client.request(f"/account/orders/{int(private['id'])}/invoice"), flag)
+        self.require_flag(self.owner(private).request("/account"), flag)
 
 
-class Sqli(Service):
-    """Ghi chú bộ sưu tập: chủ ghi chú đọc lại; tìm kiếm phải đúng kết quả."""
-
-    @staticmethod
-    def save_note(client, note):
-        response = client.request("/account/notes", {"collection_id": "1", "note": note})
-        return int(location_match(response, r"/account/notes/(\d+)", "Saving note failed"))
-
-    def check(self):
-        client, _ = self.customer()
-        listing = expect(client.request("/collections"), 200, "Collections failed")
-        titles = [html.unescape(title) for title in re.findall(r"<h2>([^<]+)</h2>", listing.text)]
-        if not titles:
-            raise Verdict(MUMBLE, "Collections empty")
-        title = random.choice(titles)
-        found = expect(client.request("/collections/search?" + urlencode({"q": title.split()[-1]})),
-                       200, "Search failed")
-        if title not in html.unescape(found.text):
-            raise Verdict(MUMBLE, "Search result missing")
-        empty = expect(client.request("/collections/search?" + urlencode({"q": marker()})),
-                       200, "Search failed")
-        if 'class="collection-card"' in empty.text:
-            raise Verdict(MUMBLE, "Search filter broken")
-        note = marker()
-        note_id = self.save_note(client, note)
-        if note not in expect(client.request(f"/account/notes/{note_id}"), 200, "Note failed").text:
-            raise Verdict(MUMBLE, "Note missing")
-
-    def put(self, flag):
-        client, private = self.customer()
-        note_id = self.save_note(client, flag)
-        self.require_flag(client.request(f"/account/notes/{note_id}"), flag)
-        return {"note_id": note_id}, private | {"id": note_id}
-
-    def get(self, private, flag):
-        client = self.owner(private)
-        self.require_flag(client.request(f"/account/notes/{int(private['id'])}"), flag)
-
-
-class Upload(Service):
-    """Ghi chú stylist của bộ phối: preview hợp lệ phải chạy, chủ bộ phối đọc lại ghi chú."""
+class PathTraversal(Service):
+    """Ghi chú stylist và bản xem trước của bộ phối đồ."""
 
     @staticmethod
     def send(client, content):
@@ -294,11 +244,7 @@ class Jwt(Service):
         response = desk.request("/staff/vip", {"code": code})
         offer_id = int(location_match(response, r"/staff/vip/offers/(\d+)", "Creating offer failed"))
         client, private = self.customer()
-        benefits = client.request('/member/benefits')
-        if self.metadata['mode'] == 'check':
-            expect(benefits, 403, 'Basic member reached VIP area')
-        elif benefits.status not in (200, 403):
-            raise Verdict(MUMBLE, 'Member area failed')
+        expect(client.request("/member/benefits"), 403, "Basic member reached VIP area")
         granted = desk.request("/staff/vip/members", {"username": private["u"]})
         if granted.status != 302:
             raise Verdict(MUMBLE, "Granting rank failed", f"HTTP {granted.status}")
@@ -351,31 +297,20 @@ class Backup(Service):
         self.require_flag(self.staff().request("/exports/operations.sql"), flag)
 
 
-SERVICES = {"idor": Idor, "sqli": Sqli, "upload": Upload, "jwt": Jwt, "backup": Backup}
+SERVICES = {"csrf": Csrf, "path_traversal": PathTraversal, "jwt": Jwt, "backup": Backup}
 
 
-def run(task, action, base, team=None, staff_password="", flag=None, private=None, timeout=5, key=None, lifecycle=None):
+def run(task, action, base, team=None, staff_password="", flag=None, private=None, timeout=5):
     """Chạy một action, luôn trả về {status, public, private}."""
     try:
-        identity = secrets.token_hex(24) if action == 'check' else str(key if key is not None else flag)
-        group = hashlib.sha256((base + ':' + task + ':' + str((lifecycle or {}).get('run_id', '')) + ':' + identity).encode()).hexdigest()
-        metadata = {**(lifecycle or {} if action == 'put' else {}), 'group': group, 'mode': action, 'task': task} if action in ('check', 'put') else None
-        service = SERVICES[task](base, team, staff_password, timeout, metadata)
+        service = SERVICES[task](base, team, staff_password, timeout)
         if action == "check":
-            try:
-                service.health()
-                service.check()
-            finally:
-                cleanup(base, staff_password, {'check_group': group}, timeout)
+            service.health()
+            service.check()
             return {"status": UP, "public": "OK", "private": ""}
         if action == "put":
-            try:
-                service.health()
-                public, secret = service.put(flag)
-                cleanup(base, staff_password, {'activate_group': group}, timeout)
-            except Exception:
-                cleanup(base, staff_password, {'discard_group': group}, timeout)
-                raise
+            service.health()
+            public, secret = service.put(flag)
             return {"status": UP, "public": json.dumps(public), "private": json.dumps(secret)}
         if action == "get":
             service.get(json.loads(private), flag)
@@ -385,15 +320,3 @@ def run(task, action, base, team=None, staff_password="", flag=None, private=Non
         return {"status": verdict.status, "public": verdict.public, "private": verdict.private}
     except (KeyError, TypeError, ValueError) as exc:
         return {"status": CHECK_FAILED, "public": "Checker failed", "private": type(exc).__name__}
-
-
-def cleanup(base, secret, body, timeout=5):
-    request = Request(base.rstrip('/') + '/staff/checker/cleanup',
-                      data=json.dumps(body).encode(),
-                      headers={'Content-Type': 'application/json', 'X-Meko-Cleanup': secret})
-    try:
-        with build_opener(ProxyHandler({})).open(request, timeout=timeout) as response:
-            if not json.loads(response.read(MAX_BODY)).get('ok'):
-                raise ValueError('cleanup rejected')
-    except (URLError, OSError, ValueError) as exc:
-        raise Verdict(MUMBLE, 'Checker cleanup failed', type(exc).__name__) from exc

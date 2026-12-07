@@ -85,6 +85,22 @@ button {
     }
 }
 
+.btn-danger {
+    background: #65232a;
+    border-color: #8a3039;
+    color: #fff;
+
+    &:hover:not(:disabled) {
+        background: #7b2832;
+        border-color: #b13b46;
+    }
+}
+
+.btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 /* Bảng/khung của các trang quản trị cũ dùng nền sáng mặc định */
 input,
 select,

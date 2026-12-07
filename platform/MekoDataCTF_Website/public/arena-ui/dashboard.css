@@ -104,6 +104,8 @@ h2{font-family:var(--vn);letter-spacing:.6px;font-weight:700;text-transform:uppe
 .hud-round small{font:inherit;color:#8894c8}
 .hud-round .hud-timer{font:800 14px var(--display);color:#7fe3ff;text-shadow:0 0 10px #46d6ff88;letter-spacing:1.5px;min-width:46px;text-align:right}
 .hud-round .live-dot{width:6px;height:6px}
+.hud-round .hud-fleet-count{margin-left:2px;padding-left:9px;border-left:1px solid #7f8cff44;color:#93a2d5;font:600 9px var(--mono);letter-spacing:.7px;white-space:nowrap}
+.hud-round .hud-fleet-count.over-capacity{color:#ff827d;text-shadow:0 0 8px #ff4d5e77}
 .plate{min-width:0;display:flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;background:linear-gradient(160deg,rgba(var(--rgb),.25),rgba(6,9,30,.72));clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);box-shadow:0 0 14px rgba(var(--rgb),.25) inset}
 .plate:after{width:26px;margin-left:-13px}
 .plate-rank{display:flex;align-items:center;gap:4px;font:900 14px/1 var(--display);color:var(--c);text-shadow:0 0 10px rgba(var(--rgb),.8)}
@@ -123,6 +125,7 @@ h2{font-family:var(--vn);letter-spacing:.6px;font-weight:700;text-transform:uppe
 .feed-pts em{font-size:9px}
 @media(max-width:800px){
   .hud-round{top:84px;right:12px}
+  .hud-round .hud-fleet-count{font-size:8px;padding-left:6px}
   .hud-feed{left:50%;right:auto;transform:translateX(-50%);bottom:12px}
   .feed-row:nth-child(n+2){display:flex}
   .feed-row:nth-child(n+3){display:none}

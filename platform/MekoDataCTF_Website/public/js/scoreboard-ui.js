@@ -103,13 +103,16 @@ function renderChecks(checks) {
 // Sân đấu chỉ bắn những id lớn hơn id đã thấy, nên id được cấp tăng dần theo từng đòn cần diễn.
 let nextFxId = 0;
 let seenCaptures = null, seenDefends = null;   // null ở lần nhận đầu: không bắn lại lịch sử
-let previousSla = null;
+const checkerBatches = window.createCheckerBatches();
+const shipHealth = window.createShipHealth();
+let currentHealth = {};
 let fxCaptures = [], fxDefenses = [], fxChecker = [];
 
 const idOf = name => teams.get(key(name))?.id;
 const keep = (list, items) => [...list, ...items].slice(-MAX_FX);
 
-function collectFx(captures, defends, scores, tick) {
+function collectFx(captures, defends, checks, game) {
+  const tick = game.tick;
   const shots = [], shields = [], checker = [];
   if (seenCaptures && !document.hidden) {   // tab ẩn: chỉ ghi nhận, không bắn bù
     captures.filter(c => !seenCaptures.has(captureId(c))).reverse().slice(-MAX_FX).forEach(c => {
@@ -119,28 +122,22 @@ function collectFx(captures, defends, scores, tick) {
       shields.push({ id: ++nextFxId, team_id: idOf(x.victim), task: x.service, tick: x.tick ?? tick, note: 'chặn flag', float: 'BLOCKED' });
     });
   }
-  if (previousSla && !document.hidden) {
-    for (const s of scores) {
-      const old = previousSla.get(key(s.name));
-      const delta = Number(s.sla) - Number(old);
-      if (old !== undefined && Number.isFinite(delta) && Math.abs(delta) > 0.0001 && idOf(s.name)) {
-        checker.push({ id: ++nextFxId, team_id: idOf(s.name), delta, tick });
-      }
-    }
+  for (const batch of checkerBatches(checks, [...teams.entries()].map(([name,t]) => ({id:t.id,name})), game)) {
+    const batchId = ++nextFxId;
+    checker.push(...batch.map(hit => ({...hit, id:batchId, batchId})));
   }
   seenCaptures = new Set(captures.map(captureId));
   seenDefends = new Set(defends.map(defendId));
-  previousSla = new Map(scores.map(s => [key(s.name), s.sla]));
   fxCaptures = keep(fxCaptures, shots);
   fxDefenses = keep(fxDefenses, shields);
-  fxChecker = keep(fxChecker, checker);
+  fxChecker = [...fxChecker, ...checker].slice(-Math.max(120, teams.size * 10));
   return checker;
 }
 
 function publishArena(game, scores) {
   const ranked = [...scores].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
     .map(s => ({ ...s, team_id: idOf(s.name) }));
-  const state = { game, teams: [...teams.values()], scores: ranked, captures: fxCaptures, defenses: fxDefenses, checker: fxChecker };
+  const state = { game, teams: [...teams.values()], scores: ranked, captures: fxCaptures, defenses: fxDefenses, checker: fxChecker, health: currentHealth };
   window.cryptoRangeState = state;   // sân đấu tải muộn đọc trạng thái mới nhất từ đây
   document.dispatchEvent(new CustomEvent('crypto-range:state', { detail: state }));
 }
@@ -150,6 +147,7 @@ root.addEventListener('arena-state', e => {
   const d = e.detail || {}, game = d.game || {};
   const list = v => (Array.isArray(v) ? v : []);
   const scores = list(d.scores), captures = list(d.captures), defends = list(d.defends);
+  currentHealth = shipHealth(game, list(d.round_losses));
 
   const liveList = list(d.teams).length ? d.teams : scores.map(t => ({ id: t.team_id, name: t.name }));
   liveTeams = liveList.length > 0;
@@ -165,12 +163,12 @@ root.addEventListener('arena-state', e => {
   updateServiceCount(list(d.services));
   const checks = list(d.checks);
   renderFeed(captures, defends);
-  const checker = collectFx(captures, defends, scores, game.tick);
+  const checker = collectFx(captures, defends, checks, game);
   d.checkerFx = checker;
   if (checker.length) {
     clearTimeout(checksRevealTimer);
     if (window.cryptoArena?.mode === '3d') pendingChecksId = Math.max(...checker.map(x => x.id));
-    else { pendingChecksId = null; checksRevealTimer = setTimeout(() => { checksRevealTimer = null; renderChecks(latestChecks); }, 1700); }
+    else { pendingChecksId = null; checksRevealTimer = setTimeout(() => { checksRevealTimer = null; renderChecks(latestChecks); }, 1308); }
   } else if (!checksRevealTimer && pendingChecksId === null) renderChecks(checks);
   latestChecks = checks;
   if (liveTeams) publishArena(game, scores);
