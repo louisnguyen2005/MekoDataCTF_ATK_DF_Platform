@@ -17,7 +17,7 @@ import time
 from lib import models, storage
 from lib.helpers.checkers import CheckerRunner
 from lib.models import Action, TaskStatus
-from . import lab_profile, round_schedule, scoring, utils
+from . import dynamic_challenges, lab_profile, round_schedule, scoring, utils
 import logging
 
 logger = logging.getLogger(__name__)
@@ -238,7 +238,15 @@ def lifecycle_lock(required=True):
 
 
 def _checker_paths(settings):
-    return [settings['prefix'] + task + '.py' for task in settings['tasks']]
+    return [settings['prefix'] + task + '.py' for task in settings['tasks']] + dynamic_challenges.paths_for_settings(settings)
+
+
+def _checker_specs(settings):
+    static = [(settings['title'] + '/' + kind.upper(), settings['prefix'] + kind + '.py')
+              for kind in settings['tasks']]
+    dynamic = [(entry['name'], entry['path']) for entry in
+               dynamic_challenges.active_for_lab('full_rounds_crypto' if settings['prefix'] == '/checkers/full_rounds_crypto/' else 'full_rounds')]
+    return static + dynamic
 
 
 def _refresh_team_token_cache():
@@ -294,10 +302,10 @@ def _register_slot(c, settings):
     existing = [row['checker'] for row in c.fetchall()]
     if len(existing) != len(set(existing)):
         raise ValueError('Trùng checker cho lab ' + settings['title'] + '.')
-    for kind, path in zip(settings['tasks'], paths):
+    for name, path in _checker_specs(settings):
         if path in existing:
             continue
-        task = models.Task(name=settings['title'] + '/' + kind.upper(), checker=path, gets=1, puts=1,
+        task = models.Task(name=name, checker=path, gets=1, puts=1,
                            places=1, checker_timeout=45, checker_type='hackerdom_pfr',
                            env_path='', default_score=0, get_period=0, active=False)
         c.execute(task.get_insert_query(), task.to_dict())
@@ -497,10 +505,9 @@ def prepare(lab=lab_profile.DEFAULT):
     if 'next_lab' in chosen:
         profiles.append(lab_profile.get(chosen['next_lab']))
     for index, settings in enumerate(profiles):
-        for kind in settings['tasks']:
-            path = settings['prefix'] + kind + '.py'
+        for name, path in _checker_specs(settings):
             if not any(t.checker == path for t in tasks):
-                storage.tasks.create_task(models.Task(id=None, name=settings['title'] + '/' + kind.upper(), checker=path,
+                storage.tasks.create_task(models.Task(id=None, name=name, checker=path,
                     gets=1, puts=1, places=1, checker_timeout=45, checker_type='hackerdom_pfr',
                     env_path='', default_score=0, get_period=0, active=index == 0))
     with utils.db_cursor() as (conn, c):
@@ -532,8 +539,8 @@ def next_full_round(lab, chosen):
                 or current['lab'] != chosen['first_lab'] or current['phase'] != 'finished'
                 or current['tick'] != offset):
             raise ValueError(f'Chỉ chuyển sang {chosen["title"]} sau khi {first} kết thúc.')
-        c.execute('SELECT checker FROM Tasks WHERE checker LIKE %s', (chosen['prefix'] + '%',))
-        if {row['checker'] for row in c.fetchall()} != {chosen['prefix'] + task + '.py' for task in chosen['tasks']}:
+        c.execute('SELECT checker FROM Tasks WHERE checker=ANY(%s)', (_checker_paths(chosen),))
+        if {row['checker'] for row in c.fetchall()} != set(_checker_paths(chosen)):
             raise ValueError(f'Thiếu cấu hình checker của {chosen["title"]}.')
         c.execute('UPDATE Tasks SET active=COALESCE(checker=ANY(%s),false)', (_checker_paths(chosen),))
         c.execute('UPDATE GameConfig SET real_round=%s,round_time=%s WHERE id=1', (offset, chosen['round_time']))
@@ -555,12 +562,14 @@ def put_flag(args):
         return False
     lifecycle = state()
     chosen = profile(lifecycle)
-    epoch = lifecycle['competition_epoch'] if chosen.get('uses_competition_epoch') else None
+    dynamic_id = dynamic_challenges.id_for_path(task.checker)
+    epoch = lifecycle['competition_epoch'] if chosen.get('uses_competition_epoch') or dynamic_id else None
     with utils.db_cursor() as (conn, c):
         flag = models.Flag.generate(task.name[0], team.id, task.id, tick, template=chosen['flag_template'])
         seed = secrets.token_hex(20)
         if epoch is not None:
-            flag.private_flag_data = json.dumps({'seed': seed, 'tick': tick, 'epoch': epoch})
+            flag.private_flag_data = json.dumps({'seed': seed, 'tick': tick, 'epoch': epoch,
+                                                 **({'challenge_id': dynamic_id} if dynamic_id else {})})
         elif chosen.get('seed_with_tick', chosen.get('crypto_seed')):
             flag.private_flag_data = json.dumps({'seed': seed, 'tick': tick})
         else:
@@ -823,10 +832,12 @@ def scores(lifecycle=None, *, cursor=None):
     for slot, row in included_slots.items():
         settings = lab_profile.for_slot(row['lab'], int(slot), lifecycle.get('timing'))
         start = settings['tick_offset']
-        windows.append({'paths': _checker_paths(settings), 'lo': start + 1,
+        windows.append({'paths': [settings['prefix'] + task + '.py' for task in settings['tasks']]
+                        + dynamic_challenges.all_paths_for_settings(settings), 'lo': start + 1,
                         'hi': start + settings['ticks_per_round'], 'at_tick': row['tick'],
                         'closed': row['phase'] == 'finished' or lifecycle['phase'] == 'archived'})
     patterns = [lab_profile.get(row['lab'])['prefix'] + '%' for row in included_slots.values()] or [pattern]
+    patterns.append('/checkers/dynamic/launchers/%')
     if not windows and 'first_lab' in chosen:
         patterns.append(lab_profile.get(chosen['first_lab'])['prefix'] + '%')
     current_round = storage.game.get_real_round()

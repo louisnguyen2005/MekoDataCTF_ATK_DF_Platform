@@ -53,7 +53,7 @@ exports.challengeDetail = (req, res, next) => {
     challenge,
     versions,
     events: challengeCatalog.events(challenge.id),
-    impact: { local: challenge.state === 'archived' ? 'archived' : 'draft', vm: 'not_checked', forcad: 'not_checked' },
+    impact: { local: challenge.state, vm: 'see_results', forcad: 'not_checked' },
     targets: challengeTargets.list(),
     vmResults: challengeCatalog.vmResults(challenge.id),
   });

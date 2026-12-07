@@ -85,6 +85,13 @@ test('admin HTTP flow validates upload, archives and restores with CSRF', async 
     assert.equal(response.status, 302);
     assert.equal(catalog.find(manifest.id).state, 'draft');
     assert.equal(catalog.vmResults(manifest.id).length, 9);
+    const db = require('../config/database');
+    const eventId = db.prepare('INSERT INTO catalog_events(challenge_id,action,actor,detail) VALUES (?,?,?,?)')
+      .run(manifest.id, 'vm_apply', 'operator', '{}').lastInsertRowid;
+    db.prepare('INSERT INTO catalog_vm_results(event_id,challenge_id,target,status,detail) VALUES (?,?,?,?,?)')
+      .run(eventId, manifest.id, 'team1', 'success', 'changed');
+    response = await request('/admin/challenges/web.http-import');
+    assert.match(await response.text(), /Thành công/);
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(temporary, { recursive: true, force: true });

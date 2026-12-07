@@ -43,7 +43,7 @@
     <th><%= vi ? 'Thời điểm' : 'Time' %></th><th><%= vi ? 'Thao tác' : 'Action' %></th><th>VM</th><th><%= vi ? 'Kết quả' : 'Result' %></th><th><%= vi ? 'Chi tiết' : 'Detail' %></th>
   </tr></thead><tbody><% vmResults.forEach(function (row) { %><tr>
     <td class="a-mono"><%= row.created_at %> UTC</td><td><%= row.action %></td><td class="a-mono"><%= row.target %></td>
-    <td><span class="a-pill a-pill-off"><%= row.status === 'not_attempted' ? (vi ? 'Chưa tác động' : 'Not attempted') : row.status %></span></td>
+    <td><span class="a-pill <%= row.status === 'success' ? 'a-pill-ok' : row.status === 'pending' || row.status === 'rolled_back' ? 'a-pill-info' : 'a-pill-off' %>"><%= ({not_attempted: vi ? 'Chưa tác động' : 'Not attempted', success: vi ? 'Thành công' : 'Success', pending: vi ? 'Đang xử lý' : 'Pending', failed: vi ? 'Lỗi' : 'Failed', rolled_back: vi ? 'Đã hoàn tác' : 'Rolled back', rollback_failed: vi ? 'Hoàn tác lỗi' : 'Rollback failed'})[row.status] || row.status %></span></td>
     <td><%= row.detail === 'local_catalog_only' ? (vi ? 'Chỉ thay đổi kho local' : 'Local catalog only') : row.detail %></td>
   </tr><% }) %></tbody></table></div>
   <% } %>

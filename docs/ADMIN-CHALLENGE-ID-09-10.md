@@ -12,6 +12,8 @@ Trang chi tiết `/admin/challenges/:id` hiển thị trạng thái kho, các ph
 
 Danh sách VM lấy từ alias `team1`–`team10` trong `ops/pool154/management-config`, hoặc cấu hình `CHALLENGE_VM_TARGETS` / `CHALLENGE_VM_INVENTORY_FILE`. Mỗi thao tác admin lưu bản chụp kết quả riêng cho từng đích, gắn với sự kiện và thời điểm. Khi chỉ đổi kho local, kết quả được ghi chính xác là `not_attempted` / `local_catalog_only`; không báo VM thành công khi chưa gửi gói hay lệnh nào. ID 10 hoàn thành phần quản trị và báo cáo kết quả, còn kết nối SSH/đích và triển khai/gỡ/khôi phục trên VM thuộc ID 11–14.
 
+CLI ID 11–14 hiện ghi các sự kiện `vm_apply`, `vm_remove`, `vm_restore`, `vm_rollback` và kết quả thực tế từng đích vào cùng bảng; trang admin hiển thị `success`, `failed`, `rolled_back` hoặc `rollback_failed`. Xem [hướng dẫn triển khai VM](HUONG-DAN-TRIEN-KHAI-CHALLENGE-VM-ID11-14.md).
+
 ## Kiểm thử local
 
 Chạy trong thư mục `platform/MekoDataCTF_Website`:
