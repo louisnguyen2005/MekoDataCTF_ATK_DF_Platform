@@ -1,0 +1,14 @@
+<% const vi = lang === 'vi'; %>
+<a class="a-btn a-btn-soft a-btn-sm" href="/admin/challenges"><%= vi ? '← Danh mục' : '← Catalog' %></a>
+<section class="a-card">
+  <div class="a-card-head"><h2><%= vi ? 'Nhập gói challenge' : 'Import challenge package' %></h2></div>
+  <div class="a-card-body">
+    <p><%= vi ? 'Gói sẽ được kiểm định manifest, cấu hình, service và checker. Phiên bản mới được lưu dạng draft trong kho local.' : 'The package manifest, configuration, service and checker are validated. New versions remain local drafts.' %></p>
+    <form action="/admin/challenges/import" method="post" enctype="multipart/form-data" class="a-challenge-filters">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label><span><%= vi ? 'Gói .gz' : 'Package .gz' %></span><input type="file" name="package" accept=".gz,application/gzip" required></label>
+      <label><span><%= vi ? 'Phiên bản trong manifest' : 'Manifest version' %></span><input name="version" required placeholder="0.1.0" pattern="[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?"></label>
+      <button class="a-btn a-btn-primary" type="submit"><%= vi ? 'Kiểm định và lưu draft' : 'Validate and save draft' %></button>
+    </form>
+  </div>
+</section>

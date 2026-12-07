@@ -84,6 +84,7 @@ app.post('/scoreboard/submit', beforeSubmitBody);
 app.use(express.json({ limit: '20kb' }));
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.use(require('./middlewares/incidentForm'));
+app.use(require('./middlewares/challengeUpload'));
 app.use(csrf);
 app.use(expressLayouts);
 

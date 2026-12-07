@@ -169,6 +169,7 @@
     "accountInvalid": "Yêu cầu xóa tài khoản không hợp lệ.",
     "title": "Quản trị BTC",
     "dashboard": "Tổng quan",
+    "challenges": "Kho challenge",
     "contents": "Nội dung trang",
     "schedule": "Thời gian thi",
     "teams": "Danh sách đội",
@@ -228,6 +229,7 @@
     "backToSite": "Xem trang công khai",
     "signedInAs": "Đang đăng nhập",
     "desc": {
+      "challenges": "Tra cứu gói challenge, phiên bản và trạng thái lưu trữ",
       "accounts": "Quản lý tài khoản thí sinh theo tình trạng tham gia đội.",
       "dashboard": "Số liệu đăng ký và tình trạng cuộc thi",
       "contents": "Sửa nội dung hiển thị trên trang chủ (Việt / Anh)",

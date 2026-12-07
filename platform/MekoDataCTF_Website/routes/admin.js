@@ -23,6 +23,12 @@ router.post('/incidents/:id/attachments', incident.upload);
 router.get('/incidents/:id/attachments/:attachmentId', incident.download);
 
 router.get('/', adminController.dashboard);
+router.get('/challenges', adminController.challenges);
+router.get('/challenges/import', adminController.challengeImportForm);
+router.post('/challenges/import', adminController.importChallenge);
+router.post('/challenges/:id/archive', adminController.archiveChallenge);
+router.post('/challenges/:id/restore', adminController.restoreChallenge);
+router.get('/challenges/:id', adminController.challengeDetail);
 router.get('/contents', adminController.contents);
 router.post('/contents', adminController.saveContents);
 router.get('/schedule', adminController.schedule);

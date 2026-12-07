@@ -1,0 +1,47 @@
+<% const vi = lang === 'vi'; %>
+<section class="a-card">
+  <div class="a-card-head">
+    <div>
+      <h2><%= vi ? 'Danh mục challenge' : 'Challenge catalog' %> <span class="a-count"><%= rows.length %> / <%= total %></span></h2>
+      <p><%= vi ? 'Các gói trong kho local. Trạng thái draft chưa triển khai lên VM hoặc ForcAD.' : 'Local packages. Draft entries are not deployed to VMs or ForcAD.' %></p>
+    </div>
+    <a class="a-btn a-btn-primary" href="/admin/challenges/import"><%= vi ? 'Nhập gói' : 'Import package' %></a>
+  </div>
+  <form class="a-challenge-filters" action="/admin/challenges" method="get" role="search">
+    <label><span><%= vi ? 'Tìm kiếm' : 'Search' %></span><input type="search" name="q" maxlength="100" value="<%= filters.q %>" placeholder="ID, name, service"></label>
+    <label><span>Service</span><select name="service">
+      <option value=""><%= vi ? 'Tất cả' : 'All' %></option>
+      <% ['web','crypto','pwn','rev','blockchain'].forEach(function (value) { %><option value="<%= value %>" <%= filters.service === value ? 'selected' : '' %>><%= value %></option><% }) %>
+    </select></label>
+    <label><span><%= vi ? 'Trạng thái' : 'Status' %></span><select name="status">
+      <option value=""><%= vi ? 'Tất cả' : 'All' %></option>
+      <option value="draft" <%= filters.status === 'draft' ? 'selected' : '' %>>Draft</option>
+      <option value="archived" <%= filters.status === 'archived' ? 'selected' : '' %>><%= vi ? 'Lưu trữ' : 'Archived' %></option>
+      <option value="active" <%= filters.status === 'active' ? 'selected' : '' %>><%= vi ? 'Hoạt động' : 'Active' %></option>
+    </select></label>
+    <label><span><%= vi ? 'Phiên bản có trong kho' : 'Available version' %></span><select name="version">
+      <option value=""><%= vi ? 'Tất cả' : 'All' %></option>
+      <% versions.forEach(function (value) { %><option value="<%= value %>" <%= filters.version === value ? 'selected' : '' %>><%= value %></option><% }) %>
+    </select></label>
+    <button class="a-btn a-btn-primary" type="submit"><%= vi ? 'Lọc' : 'Filter' %></button>
+    <a class="a-btn a-btn-soft" href="/admin/challenges"><%= vi ? 'Xóa lọc' : 'Clear' %></a>
+  </form>
+  <% if (!rows.length) { %>
+    <p class="a-empty"><%= vi ? 'Không có challenge khớp bộ lọc.' : 'No challenges match these filters.' %></p>
+  <% } else { %>
+    <div class="a-challenge-table-wrap"><table class="a-table a-challenge-table">
+      <thead><tr>
+        <th>Challenge</th><th>Service</th><th><%= vi ? 'Phiên bản chọn' : 'Selected version' %></th>
+        <th><%= vi ? 'Số phiên bản' : 'Versions' %></th><th><%= vi ? 'Trạng thái' : 'Status' %></th><th></th>
+      </tr></thead>
+      <tbody><% rows.forEach(function (row) { %><tr>
+        <td><strong><%= row.name %></strong><small class="a-challenge-id"><%= row.id %></small></td>
+        <td><span class="a-pill a-pill-info"><%= row.category %></span></td>
+        <td class="a-mono"><%= row.selected_version || '—' %></td>
+        <td class="a-mono"><%= row.version_count %></td>
+        <td><span class="a-pill <%= row.state === 'archived' ? 'a-pill-off' : row.state === 'active' ? 'a-pill-ok' : 'a-pill-info' %>"><%= row.state === 'archived' ? (vi ? 'Lưu trữ' : 'Archived') : row.state === 'active' ? (vi ? 'Hoạt động' : 'Active') : 'Draft' %></span></td>
+        <td class="right"><a class="a-btn a-btn-soft a-btn-sm" href="/admin/challenges/<%= encodeURIComponent(row.id) %>"><%= vi ? 'Xem' : 'View' %></a></td>
+      </tr><% }) %></tbody>
+    </table></div>
+  <% } %>
+</section>

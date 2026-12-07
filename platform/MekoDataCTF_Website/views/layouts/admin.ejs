@@ -3,6 +3,7 @@
 // Không dùng ảnh nền/footer của trang công khai để bảng điều khiển dễ đọc.
 const icons = {
   dashboard: '<path d="M4 13h6V4H4zM4 20h6v-5H4zM14 20h6v-9h-6zM14 9h6V4h-6z"/>',
+  challenges: '<path d="M4 5h16v14H4zM8 9h8M8 13h8M8 17h5"/>',
   contents: '<path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   schedule: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   teams: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.3M17.5 19.5a5.6 5.6 0 0 0-2.2-4.4"/>',
@@ -14,6 +15,7 @@ const nav = [
   { href: '/admin', key: 'dashboard', exact: true },
   { href: '/admin/teams', key: 'teams' },
   { href: '/admin/accounts', key: 'accounts' },
+  { href: '/admin/challenges', key: 'challenges' },
   { href: '/admin/writeups', key: 'writeups' },
   { href: '/admin/incidents', key: 'incidents' },
   { href: '/admin/schedule', key: 'schedule' },

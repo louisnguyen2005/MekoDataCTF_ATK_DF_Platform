@@ -52,6 +52,22 @@ test('versioned package survives archive and exact-version restore', () => {
   ]);
 });
 
+test('catalog filters service, name, status and available version', () => {
+  const db = require('../config/database');
+  assert.equal(catalog.search({ service: 'web' }).length, 1);
+  assert.equal(catalog.search({ q: 'STORAGE' }).length, 1);
+  assert.equal(catalog.search({ version: '2.0.0' }).length, 1);
+  assert.equal(catalog.search({ version: '3.0.0' }).length, 0);
+  db.prepare("UPDATE catalog_challenges SET state='active' WHERE id=?").run('web.storage-sample');
+  assert.equal(catalog.search({ status: 'active' }).length, 1);
+  assert.throws(() => catalog.archive('web.storage-sample', 'test'), /Deactivate/);
+  db.prepare("UPDATE catalog_challenges SET state='draft' WHERE id=?").run('web.storage-sample');
+  catalog.archive('web.storage-sample', 'test');
+  assert.equal(catalog.search({ status: 'archived' }).length, 1);
+  catalog.restore('web.storage-sample', '1.0.0', 'test');
+  assert.equal(catalog.search({ status: 'draft' }).length, 1);
+});
+
 test('damaged package cannot be read or restored', () => {
   const item = catalog.getVersion('web.storage-sample', '1.0.0');
   const filename = path.join(process.env.CHALLENGE_STORE_DIR, item.digest);

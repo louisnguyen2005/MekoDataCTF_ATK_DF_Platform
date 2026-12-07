@@ -1,0 +1,69 @@
+<% const vi = lang === 'vi'; %>
+<a class="a-btn a-btn-soft a-btn-sm" href="/admin/challenges"><%= vi ? '← Quay lại danh mục' : '← Back to catalog' %></a>
+<section class="a-card">
+  <div class="a-card-head">
+    <div><h2><%= challenge.name %></h2><p class="a-mono"><%= challenge.id %></p></div>
+    <span class="a-pill <%= challenge.state === 'archived' ? 'a-pill-off' : challenge.state === 'active' ? 'a-pill-ok' : 'a-pill-info' %>"><%= challenge.state === 'archived' ? (vi ? 'Lưu trữ' : 'Archived') : challenge.state === 'active' ? (vi ? 'Hoạt động' : 'Active') : 'Draft' %></span>
+  </div>
+  <div class="a-card-body a-challenge-facts">
+    <div><small>Service</small><strong><%= challenge.service_id %></strong></div>
+    <div><small><%= vi ? 'Loại' : 'Category' %></small><strong><%= challenge.category %></strong></div>
+    <div><small><%= vi ? 'Phiên bản chọn' : 'Selected version' %></small><strong><%= challenge.selected_version || '—' %></strong></div>
+    <div><small><%= vi ? 'Ngày tạo' : 'Created' %></small><strong><%= challenge.created_at %> UTC</strong></div>
+  </div>
+</section>
+<section class="a-card">
+  <div class="a-card-head"><h2><%= vi ? 'Tác động và thao tác' : 'Impact and actions' %></h2></div>
+  <div class="a-card-body">
+    <p><%= vi ? 'Kho local:' : 'Local catalog:' %> <strong><%= impact.local %></strong> · VM: <strong><%= impact.vm %></strong> · ForcAD: <strong><%= impact.forcad %></strong></p>
+    <p><%= vi ? 'Tác động dự kiến: thay đổi bản ghi kho; không gửi gói hoặc lệnh tới VM/ForcAD. Danh sách đích là cấu hình pool, không xác nhận VM đang hoạt động.' : 'Planned impact: catalog record only; no package or command sent to VMs/ForcAD. Target inventory does not confirm active VMs.' %></p>
+    <% if (challenge.state === 'archived') { %>
+    <form action="/admin/challenges/<%= encodeURIComponent(challenge.id) %>/restore" method="post" class="a-challenge-filters">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label><span><%= vi ? 'Phiên bản khôi phục' : 'Restore version' %></span><select name="version" required><% versions.forEach(function (row) { %><option value="<%= row.version %>" <%= row.version === challenge.selected_version ? 'selected' : '' %>><%= row.version %></option><% }) %></select></label>
+      <label><span><%= vi ? 'Nhập ID để xác nhận' : 'Enter ID to confirm' %></span><input name="confirm_id" required autocomplete="off"></label>
+      <button class="a-btn a-btn-primary" type="submit"><%= vi ? 'Khôi phục về draft' : 'Restore to draft' %></button>
+    </form>
+    <% } else if (challenge.state === 'draft') { %>
+    <form action="/admin/challenges/<%= encodeURIComponent(challenge.id) %>/archive" method="post" class="a-challenge-filters">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label><span><%= vi ? 'Nhập ID để xác nhận' : 'Enter ID to confirm' %></span><input name="confirm_id" required autocomplete="off"></label>
+      <button class="a-btn a-btn-soft" type="submit"><%= vi ? 'Lưu trữ' : 'Archive' %></button>
+    </form>
+    <% } %>
+  </div>
+</section>
+<section class="a-card">
+  <div class="a-card-head"><h2><%= vi ? 'Kết quả theo từng VM' : 'Per-VM results' %></h2></div>
+  <% if (!targets.length) { %><p class="a-empty"><%= vi ? 'Chưa có danh sách VM trong cấu hình. Cần thiết lập CHALLENGE_VM_TARGETS hoặc CHALLENGE_VM_INVENTORY_FILE.' : 'No VM inventory configured. Set CHALLENGE_VM_TARGETS or CHALLENGE_VM_INVENTORY_FILE.' %></p><% } else { %>
+    <div class="a-card-body"><p><%= vi ? 'Đích cấu hình:' : 'Configured targets:' %> <%= targets.join(', ') %></p></div>
+  <% } %>
+  <% if (!vmResults.length) { %><p class="a-empty"><%= vi ? 'Chưa có thao tác admin nào ghi nhận kết quả VM.' : 'No admin operation has recorded VM results.' %></p><% } else { %>
+  <div class="a-challenge-table-wrap"><table class="a-table a-challenge-table"><thead><tr>
+    <th><%= vi ? 'Thời điểm' : 'Time' %></th><th><%= vi ? 'Thao tác' : 'Action' %></th><th>VM</th><th><%= vi ? 'Kết quả' : 'Result' %></th><th><%= vi ? 'Chi tiết' : 'Detail' %></th>
+  </tr></thead><tbody><% vmResults.forEach(function (row) { %><tr>
+    <td class="a-mono"><%= row.created_at %> UTC</td><td><%= row.action %></td><td class="a-mono"><%= row.target %></td>
+    <td><span class="a-pill a-pill-off"><%= row.status === 'not_attempted' ? (vi ? 'Chưa tác động' : 'Not attempted') : row.status %></span></td>
+    <td><%= row.detail === 'local_catalog_only' ? (vi ? 'Chỉ thay đổi kho local' : 'Local catalog only') : row.detail %></td>
+  </tr><% }) %></tbody></table></div>
+  <% } %>
+</section>
+<section class="a-card">
+  <div class="a-card-head"><h2><%= vi ? 'Phiên bản đã lưu' : 'Stored versions' %> <span class="a-count"><%= versions.length %></span></h2></div>
+  <% if (!versions.length) { %><p class="a-empty"><%= vi ? 'Chưa có phiên bản.' : 'No versions yet.' %></p><% } else { %>
+  <div class="a-challenge-table-wrap"><table class="a-table a-challenge-table"><thead><tr>
+    <th><%= vi ? 'Phiên bản' : 'Version' %></th><th>SHA-256</th><th>Checker</th><th><%= vi ? 'Tạo lúc' : 'Created' %></th>
+  </tr></thead><tbody><% versions.forEach(function (row) { %><tr>
+    <td class="a-mono"><strong><%= row.version %></strong><%= row.version === challenge.selected_version ? ' ✓' : '' %></td>
+    <td class="a-mono a-challenge-digest" title="<%= row.digest %>"><%= row.digest %></td>
+    <td><%= row.manifest.checker && row.manifest.checker.available ? (vi ? 'Có trong gói' : 'Packaged') : (vi ? 'Chưa có' : 'Unavailable') %></td>
+    <td class="a-mono"><%= row.created_at %> UTC</td>
+  </tr><% }) %></tbody></table></div><% } %>
+</section>
+<section class="a-card">
+  <div class="a-card-head"><h2><%= vi ? 'Lịch sử kho' : 'Catalog history' %></h2></div>
+  <% if (!events.length) { %><p class="a-empty"><%= vi ? 'Chưa có sự kiện.' : 'No events yet.' %></p><% } else { %>
+  <div class="a-challenge-table-wrap"><table class="a-table a-challenge-table"><thead><tr><th><%= vi ? 'Thời điểm' : 'Time' %></th><th><%= vi ? 'Thao tác' : 'Action' %></th><th><%= vi ? 'Người thực hiện' : 'Actor' %></th><th><%= vi ? 'Chi tiết' : 'Detail' %></th></tr></thead>
+    <tbody><% events.forEach(function (event) { %><tr><td class="a-mono"><%= event.created_at %> UTC</td><td><%= event.action %></td><td><%= event.actor %></td><td class="a-mono a-challenge-event"><%= event.detail || '—' %></td></tr><% }) %></tbody>
+  </table></div><% } %>
+</section>

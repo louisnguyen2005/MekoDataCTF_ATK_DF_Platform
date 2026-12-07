@@ -169,6 +169,7 @@
     "accountInvalid": "Invalid account deletion request.",
     "title": "Organizer admin",
     "dashboard": "Overview",
+    "challenges": "Challenge library",
     "contents": "Page content",
     "schedule": "Contest time",
     "teams": "Teams",
@@ -228,6 +229,7 @@
     "backToSite": "View public site",
     "signedInAs": "Signed in as",
     "desc": {
+      "challenges": "Browse challenge packages, versions and archive status",
       "accounts": "Manage contestant accounts by team membership.",
       "dashboard": "Registration numbers and contest status",
       "contents": "Edit the text shown on the public home page (VI / EN)",

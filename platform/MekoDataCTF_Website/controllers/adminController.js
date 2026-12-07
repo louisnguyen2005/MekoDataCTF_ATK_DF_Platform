@@ -6,6 +6,9 @@ const Content = require('../models/Content');
 const exportService = require('../services/exportService');
 const forcadSync = require('../services/forcadSync');
 const writeupService = require('../services/writeupService');
+const challengeCatalog = require('../services/challengeCatalog');
+const challengeImport = require('../services/challengeImport');
+const challengeTargets = require('../services/challengeTargets');
 
 function stamp() {
   return new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
@@ -24,6 +27,71 @@ exports.dashboard = (req, res) => {
     registrationOpen: Setting.isRegistrationOpen(settings),
     recentTeams: Team.listAll().slice(0, 5),
   });
+};
+
+exports.challenges = (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const service = ['web', 'crypto', 'pwn', 'rev', 'blockchain'].includes(req.query.service) ? req.query.service : '';
+  const status = ['draft', 'archived', 'active'].includes(req.query.status) ? req.query.status : '';
+  const version = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(req.query.version || '') ? req.query.version : '';
+  const filters = { q, service, status, version };
+  res.render('admin/challenges', {
+    title: req.t('admin.challenges'),
+    filters,
+    rows: challengeCatalog.search(filters),
+    versions: challengeCatalog.allVersions(),
+    total: challengeCatalog.search().length,
+  });
+};
+
+exports.challengeDetail = (req, res, next) => {
+  const challenge = challengeCatalog.find(req.params.id);
+  if (!challenge) return next();
+  const versions = challengeCatalog.versions(challenge.id).map(row => ({ ...row, manifest: JSON.parse(row.manifest) }));
+  res.render('admin/challenge-detail', {
+    title: challenge.name,
+    challenge,
+    versions,
+    events: challengeCatalog.events(challenge.id),
+    impact: { local: challenge.state === 'archived' ? 'archived' : 'draft', vm: 'not_checked', forcad: 'not_checked' },
+    targets: challengeTargets.list(),
+    vmResults: challengeCatalog.vmResults(challenge.id),
+  });
+};
+
+exports.challengeImportForm = (req, res) => res.render('admin/challenge-import', { title: 'Nhập challenge' });
+
+exports.importChallenge = (req, res) => {
+  try {
+    if (!req.challengeUpload || req.challengeUpload.field !== 'package' || !req.challengeUpload.filename || !req.challengeUpload.data?.length) throw new Error('Chọn một gói challenge');
+    const version = String(req.body.version || '').trim();
+    const result = challengeImport.importDraft(req.challengeUpload.data, version, String(req.user.id), challengeTargets.list());
+    req.flash('success', `Đã kiểm định và nhập ${result.id} v${result.version} dưới dạng draft. Chưa triển khai VM/ForcAD.`);
+    return res.redirect(`/admin/challenges/${encodeURIComponent(result.id)}`);
+  } catch (err) {
+    req.flash('error', err.message);
+    return res.redirect('/admin/challenges/import');
+  }
+};
+
+exports.archiveChallenge = (req, res) => {
+  const id = req.params.id;
+  try {
+    if (req.body.confirm_id !== id) throw new Error('Nhập đúng ID challenge để xác nhận');
+    if (!challengeCatalog.archive(id, String(req.user.id), challengeTargets.list())) throw new Error('Challenge đã được lưu trữ');
+    req.flash('success', 'Đã lưu trữ challenge trong kho local.');
+  } catch (err) { req.flash('error', err.message); }
+  res.redirect(`/admin/challenges/${encodeURIComponent(id)}`);
+};
+
+exports.restoreChallenge = (req, res) => {
+  const id = req.params.id;
+  try {
+    if (req.body.confirm_id !== id) throw new Error('Nhập đúng ID challenge để xác nhận');
+    challengeCatalog.restore(id, String(req.body.version || ''), String(req.user.id), challengeTargets.list());
+    req.flash('success', 'Đã khôi phục challenge về draft trong kho local.');
+  } catch (err) { req.flash('error', err.message); }
+  res.redirect(`/admin/challenges/${encodeURIComponent(id)}`);
 };
 
 // ----- Nội dung trang -----
