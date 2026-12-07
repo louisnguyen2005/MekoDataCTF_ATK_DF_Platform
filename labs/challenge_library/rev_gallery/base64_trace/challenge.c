@@ -1,0 +1,5 @@
+#include <stdio.h>
+#include <string.h>
+static const char encoded[]="Q1lCRVItQ0hFQ0s=";
+static void flag(void){FILE*f=fopen("/flag.txt","r");char b[256]={0};if(f){fgets(b,sizeof(b),f);fclose(f);puts(b);}else puts("flag unavailable");}
+int main(void){char s[128];setvbuf(stdout,0,_IONBF,0);puts("Trace console credential:");if(!fgets(s,sizeof(s),stdin))return 0;s[strcspn(s,"\r\n")]=0;char decoded[64];size_t j=0;for(size_t i=0;i<sizeof(encoded)-1;i+=4){unsigned a=encoded[i],b=encoded[i+1],c=encoded[i+2],d=encoded[i+3];unsigned va=(a>='A'&&a<='Z')?a-'A':(a>='a'&&a<='z')?a-'a'+26:(a>='0'&&a<='9')?a-'0'+52:a=='+'?62:63;unsigned vb=(b>='A'&&b<='Z')?b-'A':(b>='a'&&b<='z')?b-'a'+26:(b>='0'&&b<='9')?b-'0'+52:b=='+'?62:63;unsigned vc=c=='='?0:(c>='A'&&c<='Z')?c-'A':(c>='a'&&c<='z')?c-'a'+26:(c>='0'&&c<='9')?c-'0'+52:c=='+'?62:63;unsigned vd=d=='='?0:(d>='A'&&d<='Z')?d-'A':(d>='a'&&d<='z')?d-'a'+26:(d>='0'&&d<='9')?d-'0'+52:d=='+'?62:63;decoded[j++]=(char)((va<<2)|(vb>>4));if(c!='=')decoded[j++]=(char)((vb<<4)|(vc>>2));if(d!='=')decoded[j++]=(char)((vc<<6)|vd);}decoded[j]=0;if(!strcmp(s,decoded))flag();else puts("trace rejected");return 0;}

@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-07",
+  "integration_status": "library-only; none of these entries are registered to ForcAD or deployed to a pool VM",
+  "new_challenges": [
+    {
+      "id": "web.ssti.vault",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "web.ssrf.preview",
+      "service": "web",
+      "difficulty": "basic-intermediate",
+      "package": "web_extended",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "web.xxe.invoice",
+      "service": "web",
+      "difficulty": "intermediate",
+      "package": "web_extended",
+      "artifact": "Flask/lxml service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "web.mass-assignment.profile",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "web.race.coupon",
+      "service": "web",
+      "difficulty": "intermediate",
+      "package": "web_extended",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "crypto.rsa.broadcast",
+      "service": "crypto",
+      "difficulty": "basic",
+      "package": "crypto_suite",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "crypto.rsa.wiener",
+      "service": "crypto",
+      "difficulty": "advanced",
+      "package": "crypto_suite",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "crypto.lcg.predict",
+      "service": "crypto",
+      "difficulty": "basic",
+      "package": "crypto_suite",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "crypto.ecb.suffix-oracle",
+      "service": "crypto",
+      "difficulty": "intermediate",
+      "package": "crypto_suite",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "crypto.cbc.bitflip",
+      "service": "crypto",
+      "difficulty": "intermediate",
+      "package": "crypto_suite",
+      "artifact": "Flask service + ForcAD-shaped checker",
+      "status": "prototype"
+    },
+    {
+      "id": "pwn.ret2win.buoy",
+      "service": "pwn",
+      "difficulty": "basic",
+      "package": "pwn_gallery/ret2win_buoy",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "pwn.fmt.write-gate",
+      "service": "pwn",
+      "difficulty": "intermediate",
+      "package": "pwn_gallery/fmt_write_gate",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "pwn.uaf.archivist",
+      "service": "pwn",
+      "difficulty": "intermediate",
+      "package": "pwn_gallery/uaf_archivist",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "pwn.integer-wrap.cargo",
+      "service": "pwn",
+      "difficulty": "basic-intermediate",
+      "package": "pwn_gallery/integer_wrap_cargo",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "pwn.oob.control-room",
+      "service": "pwn",
+      "difficulty": "basic",
+      "package": "pwn_gallery/oob_control_room",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "rev.string-reversal.vector",
+      "service": "rev",
+      "difficulty": "basic",
+      "package": "rev_gallery/string_reversal_vector",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "rev.lookup-table.mango",
+      "service": "rev",
+      "difficulty": "basic-intermediate",
+      "package": "rev_gallery/lookup_table_mango",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "rev.base64.trace",
+      "service": "rev",
+      "difficulty": "basic",
+      "package": "rev_gallery/base64_trace",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "rev.bytecode.nova",
+      "service": "rev",
+      "difficulty": "intermediate",
+      "package": "rev_gallery/bytecode_nova",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "rev.rolling-state.compass",
+      "service": "rev",
+      "difficulty": "intermediate",
+      "package": "rev_gallery/rolling_state_compass",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate"
+    },
+    {
+      "id": "blockchain.uninitialized.registry",
+      "service": "blockchain",
+      "difficulty": "basic",
+      "package": "blockchain_gallery/uninitialized_registry",
+      "artifact": "Solidity + Foundry project",
+      "status": "build-candidate"
+    },
+    {
+      "id": "blockchain.reentrancy.escrow",
+      "service": "blockchain",
+      "difficulty": "intermediate",
+      "package": "blockchain_gallery/reentrancy_escrow",
+      "artifact": "Solidity + Foundry project",
+      "status": "build-candidate"
+    },
+    {
+      "id": "blockchain.oracle.spot-price",
+      "service": "blockchain",
+      "difficulty": "intermediate",
+      "package": "blockchain_gallery/spot_oracle",
+      "artifact": "Solidity + Foundry project",
+      "status": "build-candidate"
+    },
+    {
+      "id": "web.debug.config",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "web.reset.predictable",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "web.import.unsigned",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "web.exception.failopen",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "web.header.trust",
+      "service": "web",
+      "difficulty": "basic",
+      "package": "web_extended",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "crypto.rsa.shared-prime",
+      "service": "crypto",
+      "difficulty": "intermediate",
+      "package": "crypto_suite",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "crypto.rsa.common-modulus",
+      "service": "crypto",
+      "difficulty": "intermediate",
+      "package": "crypto_suite",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "crypto.rsa.close-primes",
+      "service": "crypto",
+      "difficulty": "basic-intermediate",
+      "package": "crypto_suite",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "crypto.dh.small-exponent",
+      "service": "crypto",
+      "difficulty": "basic",
+      "package": "crypto_suite",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "crypto.hash.truncated-mac",
+      "service": "crypto",
+      "difficulty": "basic",
+      "package": "crypto_suite",
+      "artifact": "Flask service + checker",
+      "status": "prototype",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "pwn.signed-debit",
+      "service": "pwn",
+      "difficulty": "basic",
+      "package": "pwn_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "pwn.heap-note-overflow",
+      "service": "pwn",
+      "difficulty": "intermediate",
+      "package": "pwn_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "pwn.off-by-one-packet",
+      "service": "pwn",
+      "difficulty": "basic",
+      "package": "pwn_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "pwn.relative-read-vault",
+      "service": "pwn",
+      "difficulty": "intermediate",
+      "package": "pwn_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "pwn.union-badge",
+      "service": "pwn",
+      "difficulty": "basic",
+      "package": "pwn_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "rev.rotate.falcon",
+      "service": "rev",
+      "difficulty": "basic",
+      "package": "rev_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "rev.hash.astra",
+      "service": "rev",
+      "difficulty": "intermediate",
+      "package": "rev_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "rev.permutation.orbit",
+      "service": "rev",
+      "difficulty": "basic",
+      "package": "rev_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "rev.vm.comet",
+      "service": "rev",
+      "difficulty": "intermediate",
+      "package": "rev_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "rev.arithmetic.nebula",
+      "service": "rev",
+      "difficulty": "basic",
+      "package": "rev_gallery/round3",
+      "artifact": "C source + Dockerfile",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "blockchain.delegate-vault",
+      "service": "blockchain",
+      "difficulty": "intermediate",
+      "package": "blockchain_gallery/delegate_vault",
+      "artifact": "Solidity + Foundry project",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    },
+    {
+      "id": "blockchain.bridge-replay",
+      "service": "blockchain",
+      "difficulty": "intermediate",
+      "package": "blockchain_gallery/bridge_replay",
+      "artifact": "Solidity + relayer",
+      "status": "build-candidate",
+      "batch": "2026-12-07-round3"
+    }
+  ]
+}
