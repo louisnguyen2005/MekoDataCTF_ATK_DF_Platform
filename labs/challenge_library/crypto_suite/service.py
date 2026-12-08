@@ -168,7 +168,7 @@ def public_data():
         n, e = int(MATERIAL["wiener"]["n"]), int(MATERIAL["wiener"]["e"])
         return jsonify(n=str(n), e=str(e), c=str(pow(bytes_to_long(flag), e, n)))
     if CHALLENGE_ID == "crypto.lcg.predict":
-        return jsonify(known_prefix="MekoDataCTF{", ciphertext=lcg_encrypt(flag))
+        return jsonify(known_prefix="MekoDataCTF{", ciphertext=lcg_encrypt(flag.decode()))
     if CHALLENGE_ID == "crypto.ecb.suffix-oracle":
         return jsonify(oracle="GET /oracle?input=<URL-encoded bytes>", block_size=16)
     if CHALLENGE_ID == "crypto.cbc.bitflip":

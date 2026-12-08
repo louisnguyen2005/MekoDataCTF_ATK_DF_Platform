@@ -10,12 +10,12 @@ The local versioned catalog can now import all 45 authored candidates as draft p
 |---|---:|---|---|
 | Web | 10 | [web_extended](web_extended/README.md) | Flask app and generic ForcAD-shaped checker; not run against a live instance |
 | Crypto | 10 | [crypto_suite](crypto_suite/README.md) | Flask app and generic ForcAD-shaped checker; not run against a live instance |
-| Pwn | 10 | [pwn_gallery](pwn_gallery/README.md) | C sources and Dockerfiles; not compiled in this turn |
-| Reverse | 10 | [rev_gallery](rev_gallery/README.md) | C sources and Dockerfiles; not compiled in this turn |
+| Pwn | 10 | [pwn_gallery](pwn_gallery/README.md) | C sources, Dockerfiles, ForcAD checker adapters and flagd sidecar source; VM runtime integration remains outstanding |
+| Reverse | 10 | [rev_gallery](rev_gallery/README.md) | C sources, Dockerfiles, ForcAD checker adapters and flagd sidecar source; VM runtime integration remains outstanding |
 | Blockchain | 5 | [blockchain_gallery](blockchain_gallery/README.md) | Solidity/Foundry project sources; no RPC deployer or chain observer |
 | **Total** | **45** |  |  |
 
-IDs, difficulty, package path, and status are recorded in [`catalog.json`](catalog.json). All **45 new library candidates** still need ForcAD registration and VM provisioning.
+IDs, difficulty, package path, and status are recorded in [`catalog.json`](catalog.json). The Pwn/Reverse checker adapters require `tcp_flagd.py` to run on a management-only interface on each team VM. The release agent currently only unpacks packages; it does not launch the challenge or flagd. No catalog entry is ready for a live round until the runtime is installed, the checker is selected in ForcAD, and the package is exercised against the actual VM.
 
 ## Existing library artifacts
 

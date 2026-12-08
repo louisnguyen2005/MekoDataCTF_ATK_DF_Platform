@@ -6,7 +6,10 @@ struct Note { char header[32]; char text[256]; };
 static struct Note *current;
 static int was_freed;
 
-static void show_note(void) { puts(current ? current->text : "No note."); }
+static void show_note(void) {
+    if (!was_freed) { puts("Archived note is sealed."); return; }
+    puts(current ? current->text : "No note.");
+}
 
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
