@@ -133,7 +133,7 @@
       };
     }).sort((a, b) => number(b.total) - number(a.total)
       || number(b.flagpoints) - number(a.flagpoints)
-      || String(a.team).localeCompare(String(b.team)))
+      || String(a.team).localeCompare(String(b.team), undefined, { numeric: true }))
       .map((team, index) => ({ ...team, rank: index + 1 }));
   }
 

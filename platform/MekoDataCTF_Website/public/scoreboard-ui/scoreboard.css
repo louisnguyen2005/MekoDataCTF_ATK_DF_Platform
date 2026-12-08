@@ -50,7 +50,7 @@ body {
   padding: 22px 28px 18px;
   border: 2px solid rgba(255, 85, 234, .82);
   border-radius: 22px;
-  background: linear-gradient(145deg, rgba(14, 8, 34, .84), rgba(17, 8, 28, .84) 55%, rgba(14, 9, 37, .84));
+  background: linear-gradient(145deg, rgba(14, 8, 34, .985), rgba(17, 8, 28, .985) 55%, rgba(14, 9, 37, .985));
   box-shadow: 0 0 16px #c22dff, 0 0 42px rgba(255, 45, 160, .42), inset 0 0 36px rgba(119, 52, 255, .19);
   display: flex;
   flex-direction: column;

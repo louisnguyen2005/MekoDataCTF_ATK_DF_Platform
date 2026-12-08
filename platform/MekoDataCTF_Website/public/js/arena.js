@@ -59,7 +59,11 @@ function timer() {
 function renderRanking() {
   const game = state.game || {}, body = get('[data-ranking]');
   get('[data-phase]').textContent = game.mode === 'round1' ? (labels[game.phase] || game.phase || '—') : 'READY';
-  get('[data-tick]').textContent = game.mode === 'round1' ? `T${game.tick ?? '—'}/${game.ticks_per_round ?? '—'}` : '—';
+  get('[data-tick]').textContent = game.mode === 'round1'
+    ? (document.body.classList.contains('battlefield-page')
+      ? `ROUND ${game.round ?? '—'}  ·  TICK ${game.tick ?? '—'} / ${game.ticks_per_round ?? '—'}`
+      : `T${game.tick ?? '—'}/${game.ticks_per_round ?? '—'}`)
+    : '—';
   get('[data-updated]').textContent = 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN');
   if (game.mode !== 'round1') {
     if (rankingKey === 'idle') return;

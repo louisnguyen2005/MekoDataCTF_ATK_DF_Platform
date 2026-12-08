@@ -83,6 +83,11 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(self.request('string_cheese', 'put', 'MekoDataCTF{tick2}'), checker.UP)
         self.assertEqual(self.request('string_cheese', 'get', FLAG), checker.CORRUPT)
 
+    def test_rev_check_after_competition_reset(self):
+        self.assertEqual(self.request('string_cheese', 'put'), checker.UP)
+        self.assertEqual(self.request('string_cheese', 'prune'), checker.UP)
+        self.assertEqual(self.request('string_cheese', 'check'), checker.UP)
+
     def test_down_and_auth(self):
         self.config['teams']['10.0.0.1']['ports']['treasury'] = 1
         self.assertEqual(self.request('treasury', 'check'), checker.DOWN)

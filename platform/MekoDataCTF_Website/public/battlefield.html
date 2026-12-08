@@ -8,13 +8,13 @@
   <title>MEKODATACTF · Battlefield</title>
   <link rel="stylesheet" href="/arena-ui/dashboard.css">
   <link rel="stylesheet" href="/arena-ui/scoreboard.css?v=split-ports-1">
-  <link rel="stylesheet" href="/arena-ui/battlefield.css?v=split-ports-1">
+  <link rel="stylesheet" href="/arena-ui/battlefield.css?v=bottom-hud-2">
   <script src="/js/scoreboard-sound.js?v=split-ports-1" defer></script>
   <script src="/js/ship-health.js?v=split-ports-1" defer></script>
-  <script type="module" src="/arena-ui/arena3d/main.js?v=split-ports-1"></script>
+  <script type="module" src="/arena-ui/arena3d/main.js?v=bottom-hud-1"></script>
   <script src="/js/checker-batches.js?v=split-ports-1" defer></script>
   <script src="/js/scoreboard-ui.js?v=split-ports-1" defer></script>
-  <script src="/js/arena.js?v=split-ports-1" defer></script>
+  <script src="/js/arena.js?v=bottom-hud-1" defer></script>
 </head>
 <body class="scoreboard-page battlefield-page">
   <main class="warzone" data-arena>
@@ -29,9 +29,10 @@
             <path class="sound-muted" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m16 9 5 6m0-6-5 6"/>
           </svg>
         </button>
-        <div class="hud-round">
-          <span class="live-dot"></span><b data-phase>READY</b><small data-tick>—</small>
-          <b class="hud-timer" data-timer>--:--</b><span class="hud-fleet-count" data-fleet-count role="status" aria-live="polite">FLEET 4 / 10</span>
+        <div class="hud-round" role="status" aria-label="Round, tick và trạng thái chiến trường">
+          <div class="hud-round-status"><span class="live-dot"></span><b data-phase>READY</b></div>
+          <div class="hud-round-progress"><small>ROUND / TICK</small><strong data-tick>—</strong></div>
+          <div class="hud-round-right"><b class="hud-timer" data-timer>--:--</b></div>
         </div>
         <div class="hud-plates" id="hud-plates"></div>
         <div class="hud-feed" id="hud-feed" aria-live="polite"></div>

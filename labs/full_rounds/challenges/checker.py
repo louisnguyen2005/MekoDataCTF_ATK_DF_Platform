@@ -62,9 +62,11 @@ def agent_call(team, timeout, **request):
     return json.loads(data)
 
 
-def functional(task, host, port, timeout):
+def functional(task, host, port, timeout, *, empty_vault=False):
     if task == 'string_cheese':
-        if 'Vault opened' not in rev_session(host, port, timeout):
+        response = rev_session(host, port, timeout)
+        expected = 'vault format error' if empty_vault else 'Vault opened'
+        if expected not in response:
             raise ValueError('rev layers rejected reference answers')
         return
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -91,7 +93,11 @@ def run(payload, config):
             # Place first: a fresh tick may have no flag file yet, which Rev needs to open.
             if not agent_call(team, timeout, op='put', target=TARGETS[task], flag=flag).get('ok'):
                 raise ValueError('flag placement rejected')
-        functional(task, host, port, timeout)
+        empty_vault = False
+        if task == 'string_cheese' and action == 'check':
+            stored = agent_call(team, timeout, op='get', target=TARGETS[task])
+            empty_vault = stored.get('ok') is True and stored.get('flag') == ''
+        functional(task, host, port, timeout, empty_vault=empty_vault)
         if action == 'check':
             return {'status': UP, 'public': 'Service UP', 'private': ''}
         stored = agent_call(team, timeout, op='get', target=TARGETS[task])

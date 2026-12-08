@@ -6,11 +6,17 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#050818}
 .battlefield-page .arena-hud{z-index:3}
 .field-brand{position:absolute;z-index:4;left:28px;top:25px;display:flex;align-items:baseline;gap:9px;color:#eef2ff;text-shadow:0 0 18px #5d6dff99,0 2px 3px #000;font:800 21px 'Orbitron','Chakra Petch',Arial,sans-serif;letter-spacing:1.7px}
 .field-brand span{color:#a98bff}.field-brand small{color:#9aa8e0;font:700 11px 'DM Mono',monospace;letter-spacing:2px}
-.battlefield-page .hud-round{top:23px;right:27px}
-.battlefield-page .hud-feed{bottom:20px}
-.battlefield-page .combat-sound{position:absolute;z-index:6;right:26px;bottom:24px;pointer-events:auto}
+.battlefield-page .hud-round{top:auto;right:24px;bottom:18px;left:24px;min-height:74px;display:grid;grid-template-columns:minmax(150px,1fr) minmax(320px,2.2fr) minmax(150px,1fr);align-items:center;gap:18px;padding:9px 24px;background:linear-gradient(100deg,#070d2be8,#101947e8 50%,#070d2be8);border:1px solid #869cff99;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);box-shadow:0 0 26px #356fff40,inset 0 0 26px #586dff1f;backdrop-filter:blur(10px)}
+.battlefield-page .hud-round-status,.battlefield-page .hud-round-right{display:flex;align-items:center;gap:12px;min-width:0}
+.battlefield-page .hud-round-status b{font:800 clamp(11px,1.2vw,16px) 'Orbitron','Chakra Petch',Arial,sans-serif;letter-spacing:1.4px;white-space:nowrap}
+.battlefield-page .hud-round .live-dot{width:10px;height:10px}
+.battlefield-page .hud-round-progress{text-align:center;min-width:0}
+.battlefield-page .hud-round-progress small{display:block;color:#9db7ee;font:700 10px 'DM Mono',monospace;letter-spacing:2.5px}
+.battlefield-page .hud-round-progress strong{display:block;color:#f5f7ff;font:900 clamp(20px,2.6vw,38px)/1.12 'Orbitron','Chakra Petch',Arial,sans-serif;letter-spacing:2px;text-shadow:0 0 15px #849bff99;white-space:nowrap}
+.battlefield-page .hud-round-right{justify-content:flex-end}
+.battlefield-page .hud-round .hud-timer{font-size:clamp(17px,1.7vw,25px);min-width:70px;text-align:center}
+.battlefield-page .hud-feed{bottom:108px}
+.battlefield-page .combat-sound{position:absolute;z-index:6;right:20px;top:18px;bottom:auto;pointer-events:auto}
 .battlefield-page .battlefield-data{display:none!important}
-.battlefield-page .hud-fleet-count{font-size:11px}
-.battlefield-page .hud-round .hud-timer{font-size:18px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-@media(max-width:800px){.field-brand{left:14px;top:14px;font-size:14px}.field-brand small{font-size:8px}.battlefield-page .hud-round{top:48px;right:10px}.battlefield-page .combat-sound{right:14px;bottom:14px}}
+@media(max-width:800px){.field-brand{left:14px;top:14px;font-size:14px}.field-brand small{font-size:8px}.battlefield-page .combat-sound{right:12px;top:10px}.battlefield-page .hud-round{left:10px;right:10px;bottom:10px;min-height:68px;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:4px 8px;padding:8px 13px}.battlefield-page .hud-round-status{grid-column:1;gap:6px}.battlefield-page .hud-round-status b{font-size:9px;letter-spacing:.4px;overflow:hidden;text-overflow:ellipsis}.battlefield-page .hud-round .live-dot{width:7px;height:7px}.battlefield-page .hud-round-progress{grid-column:2;grid-row:1 / 3}.battlefield-page .hud-round-progress small{font-size:8px;letter-spacing:1px}.battlefield-page .hud-round-progress strong{font-size:clamp(14px,3vw,22px);letter-spacing:0;white-space:normal}.battlefield-page .hud-round-right{grid-column:1;justify-content:flex-start;gap:5px}.battlefield-page .hud-round .hud-timer{font-size:13px;min-width:0}.battlefield-page .hud-feed{bottom:96px}}

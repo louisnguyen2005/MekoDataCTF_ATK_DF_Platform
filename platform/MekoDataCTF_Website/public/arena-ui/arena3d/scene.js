@@ -686,7 +686,7 @@ export async function start() {
       const lift = Math.max(team.ship.size.y * 0.9, 0.75) * SHIP_SCALE * crowd;
       let s = toScreen(tmpA.copy(team.group.position).add(tmpB.set(0, lift + 0.3, 0)));
       const pw = team.plate.offsetWidth || 120;
-      if (r && s.x + pw * plateScale / 2 > r.left - base.left && s.x - pw * plateScale / 2 < r.right - base.left && s.y - 30 * plateScale < r.bottom - base.top + 8) {
+      if (r && s.x + pw * plateScale / 2 > r.left - base.left && s.x - pw * plateScale / 2 < r.right - base.left && s.y + 8 > r.top - base.top && s.y - 30 * plateScale < r.bottom - base.top + 8) {
         s = toScreen(tmpA.copy(team.group.position).add(tmpB.set(0, -lift - 0.9, 0)));
       }
       team.plate.style.transform = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0) scale(${plateScale.toFixed(3)}) translate(-50%,-100%)`;
