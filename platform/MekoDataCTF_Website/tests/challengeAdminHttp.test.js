@@ -90,6 +90,7 @@ test('admin HTTP flow validates upload, archives and restores with CSRF', async 
       .run(manifest.id, 'vm_apply', 'operator', '{}').lastInsertRowid;
     db.prepare('INSERT INTO catalog_vm_results(event_id,challenge_id,target,status,detail) VALUES (?,?,?,?,?)')
       .run(eventId, manifest.id, 'team1', 'success', 'changed');
+    assert.equal(catalog.vmResults(manifest.id)[0].actor, 'operator');
     response = await request('/admin/challenges/web.http-import');
     assert.match(await response.text(), /Thành công/);
   } finally {

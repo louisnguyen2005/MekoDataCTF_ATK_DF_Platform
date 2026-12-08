@@ -40,9 +40,9 @@
   <% } %>
   <% if (!vmResults.length) { %><p class="a-empty"><%= vi ? 'Chưa có thao tác admin nào ghi nhận kết quả VM.' : 'No admin operation has recorded VM results.' %></p><% } else { %>
   <div class="a-challenge-table-wrap"><table class="a-table a-challenge-table"><thead><tr>
-    <th><%= vi ? 'Thời điểm' : 'Time' %></th><th><%= vi ? 'Thao tác' : 'Action' %></th><th>VM</th><th><%= vi ? 'Kết quả' : 'Result' %></th><th><%= vi ? 'Chi tiết' : 'Detail' %></th>
+    <th><%= vi ? 'Thời điểm' : 'Time' %></th><th><%= vi ? 'Thao tác' : 'Action' %></th><th><%= vi ? 'Người thực hiện' : 'Actor' %></th><th><%= vi ? 'Phiên bản' : 'Version' %></th><th>VM</th><th><%= vi ? 'Kết quả' : 'Result' %></th><th><%= vi ? 'Chi tiết' : 'Detail' %></th>
   </tr></thead><tbody><% vmResults.forEach(function (row) { %><tr>
-    <td class="a-mono"><%= row.created_at %> UTC</td><td><%= row.action %></td><td class="a-mono"><%= row.target %></td>
+    <td class="a-mono"><%= row.created_at %> UTC</td><td><%= row.action %></td><td><%= row.actor %></td><td class="a-mono"><%= row.version || '—' %></td><td class="a-mono"><%= row.target %></td>
     <td><span class="a-pill <%= row.status === 'success' ? 'a-pill-ok' : row.status === 'pending' || row.status === 'rolled_back' ? 'a-pill-info' : 'a-pill-off' %>"><%= ({not_attempted: vi ? 'Chưa tác động' : 'Not attempted', success: vi ? 'Thành công' : 'Success', pending: vi ? 'Đang xử lý' : 'Pending', failed: vi ? 'Lỗi' : 'Failed', rolled_back: vi ? 'Đã hoàn tác' : 'Rolled back', rollback_failed: vi ? 'Hoàn tác lỗi' : 'Rollback failed'})[row.status] || row.status %></span></td>
     <td><%= row.detail === 'local_catalog_only' ? (vi ? 'Chỉ thay đổi kho local' : 'Local catalog only') : row.detail %></td>
   </tr><% }) %></tbody></table></div>

@@ -35,9 +35,13 @@ function decode(bytes) {
   if (bundle.format !== 'meko-challenge-package-v1' || !Array.isArray(bundle.entries)) throw new Error('Unknown package format');
   const files = {};
   let total = 0;
-  for (const [name, encoded] of bundle.entries) {
+  if (bundle.entries.length > 4096) throw new Error('Too many package entries');
+  for (const entry of bundle.entries) {
+    if (!Array.isArray(entry) || entry.length !== 2) throw new Error('Invalid package entry');
+    const [name, encoded] = entry;
     if (!validName(name) || typeof encoded !== 'string' || Object.hasOwn(files, name)) throw new Error('Invalid package entry');
     const value = Buffer.from(encoded, 'base64');
+    if (value.toString('base64') !== encoded) throw new Error('Invalid package encoding');
     total += value.length;
     if (value.length > MAX_FILE || total > MAX_PACKAGE) throw new Error('Package too large');
     files[name] = value;

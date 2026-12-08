@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 
 ROOT = Path(os.environ.get('MEKO_DYNAMIC_CHECKER_ROOT', '/checkers/dynamic'))
 IDENTITY = re.compile(r'^[a-z0-9]+(?:[._-][a-z0-9]+)*$')
@@ -14,8 +15,15 @@ LABS = {'full_rounds', 'full_rounds_crypto'}
 
 def load():
     file = ROOT / 'registry.json'
+    if ROOT.is_symlink():
+        raise ValueError('Unsafe dynamic checker registry path')
     if not file.exists():
         return {'schema_version': 1, 'challenges': {}}
+    if file.is_symlink():
+        raise ValueError('Unsafe dynamic checker registry path')
+    info = file.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 4 * 1024 * 1024 or info.st_mode & 0o022:
+        raise ValueError('Unsafe dynamic checker registry')
     data = json.loads(file.read_text(encoding='utf8'))
     if not isinstance(data, dict) or data.get('schema_version') != 1 or not isinstance(data.get('challenges'), dict):
         raise ValueError('Invalid dynamic checker registry')

@@ -837,9 +837,14 @@ def scores(lifecycle=None, *, cursor=None):
                         'hi': start + settings['ticks_per_round'], 'at_tick': row['tick'],
                         'closed': row['phase'] == 'finished' or lifecycle['phase'] == 'archived'})
     patterns = [lab_profile.get(row['lab'])['prefix'] + '%' for row in included_slots.values()] or [pattern]
-    patterns.append('/checkers/dynamic/launchers/%')
+    score_labs = [row['lab'] for row in included_slots.values()] or [lifecycle.get('lab') or lab_profile.DEFAULT]
+    for lab_name in score_labs:
+        settings = lab_profile.get(lab_name)
+        patterns.extend(dynamic_challenges.all_paths_for_settings(settings))
     if not windows and 'first_lab' in chosen:
-        patterns.append(lab_profile.get(chosen['first_lab'])['prefix'] + '%')
+        first = lab_profile.get(chosen['first_lab'])
+        patterns.append(first['prefix'] + '%')
+        patterns.extend(dynamic_challenges.all_paths_for_settings(first))
     current_round = storage.game.get_real_round()
     context = utils.db_cursor(dict_cursor=True) if cursor is None else nullcontext((None, cursor))
     with context as (_, c):
@@ -919,8 +924,8 @@ def record_attack(result, flag):
             c.execute('SELECT 1 FROM Teams WHERE id=%s AND active', (result.attacker_id,))
             if not c.fetchone():
                 raise FlagExceptionEnum.GAME_NOT_AVAILABLE
-            c.execute('SELECT 1 FROM Tasks WHERE id=%s AND active AND checker LIKE %s',
-                      (flag.task_id, chosen['prefix'] + '%'))
+            c.execute('SELECT 1 FROM Tasks WHERE id=%s AND active AND checker=ANY(%s)',
+                      (flag.task_id, _checker_paths(chosen)))
             if not c.fetchone():
                 raise FlagExceptionEnum.FLAG_INVALID
             # Stable lock order avoids two teams attacking each other deadlocking.

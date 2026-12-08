@@ -3,29 +3,84 @@
 
 import hashlib
 import hmac
+import ctypes
 import json
 import os
 from pathlib import Path
 import re
+import resource
+import selectors
+import signal
+import stat
 import subprocess
 import sys
+import time
 
 ROOT = Path(os.environ.get('MEKO_DYNAMIC_CHECKER_ROOT', '/checkers/dynamic'))
 ID = re.compile(r'^[a-z0-9]+(?:[._-][a-z0-9]+)*$')
 VER = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$')
 GOOD = {101, 102, 103, 104, 110}
+MAX_OUTPUT = 16384
+
+
+def _limit_child(challenge_id):
+    if ctypes.CDLL(None).prctl(38, 1, 0, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS
+        raise OSError('cannot restrict checker privileges')
+    for kind, limit in ((resource.RLIMIT_CPU, 10), (resource.RLIMIT_AS, 256 * 1024 * 1024),
+                        (resource.RLIMIT_FSIZE, 1024 * 1024), (resource.RLIMIT_NOFILE, 64),
+                        (resource.RLIMIT_NPROC, 128),
+                        (resource.RLIMIT_CORE, 0)):
+        soft, hard = resource.getrlimit(kind)
+        value = min(limit, hard) if hard != resource.RLIM_INFINITY else limit
+        resource.setrlimit(kind, (value, value))
+    if os.geteuid() == 0:
+        import hashlib
+        uid = 20000 + int(hashlib.sha256(challenge_id.encode()).hexdigest()[:8], 16) % 40000
+        os.setgroups([])
+        os.setgid(uid)
+        os.setuid(uid)
 
 
 def load(challenge_id):
     if not ID.fullmatch(challenge_id):
         raise ValueError('invalid challenge ID')
-    data = json.loads((ROOT / 'registry.json').read_text(encoding='utf8'))
+    registry_path = ROOT / 'registry.json'
+    trusted_file(registry_path, max_size=4 * 1024 * 1024)
+    data = json.loads(registry_path.read_text(encoding='utf8'))
     if data.get('schema_version') != 1:
         raise ValueError('invalid checker registry')
     entry = data['challenges'][challenge_id]
     if not isinstance(entry.get('versions'), dict):
         raise ValueError('invalid checker versions')
     return entry
+
+
+def trusted_file(path, *, private=False, max_size=16 * 1024 * 1024):
+    root = ROOT.absolute()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError('unsafe checker root')
+    try:
+        relative = path.absolute().relative_to(root)
+    except ValueError as error:
+        raise ValueError('checker path escapes root') from error
+    current = root
+    for index, part in enumerate(relative.parts):
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError as error:
+            raise ValueError('checker release or secret missing') from error
+        if stat.S_ISLNK(info.st_mode) or info.st_mode & 0o022:
+            raise ValueError('unsafe checker path permissions')
+        final = index == len(relative.parts) - 1
+        if final:
+            if not stat.S_ISREG(info.st_mode) or info.st_size > max_size:
+                raise ValueError('unsafe checker file')
+            if private and (stat.S_IMODE(info.st_mode) & 0o077 or info.st_uid != os.geteuid()):
+                raise ValueError('unsafe checker secret permissions')
+        elif not stat.S_ISDIR(info.st_mode):
+            raise ValueError('unsafe checker path component')
+    return path
 
 
 def release(challenge_id, entry, version):
@@ -41,8 +96,8 @@ def release(challenge_id, entry, version):
         raise ValueError('invalid checker release path')
     checker_path = ROOT / expected
     secret_path = ROOT / secret
-    if checker_path.is_symlink() or not checker_path.is_file() or secret_path.is_symlink() or not secret_path.is_file():
-        raise ValueError('checker release or secret missing')
+    trusted_file(checker_path)
+    trusted_file(secret_path, private=True, max_size=4096)
     if hashlib.sha256(checker_path.read_bytes()).hexdigest() != saved.get('checker_sha256'):
         raise ValueError('checker release integrity failure')
     config = json.loads(secret_path.read_text(encoding='utf8'))
@@ -52,15 +107,47 @@ def release(challenge_id, entry, version):
 
 
 def invoke(checker_path, config, challenge_id, args):
-    env = {**os.environ, 'CHALLENGE_ID': challenge_id, 'CHECKER_KEY': config['checker_key'],
+    env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
+           'CHALLENGE_ID': challenge_id, 'CHECKER_KEY': config['checker_key'],
            'CHALLENGE_PORT': str(config['port'])}
-    result = subprocess.run([sys.executable, str(checker_path), *args], env=env,
-                            capture_output=True, timeout=25, check=False)
-    if len(result.stdout) > 16384 or len(result.stderr) > 16384:
-        raise ValueError('checker output limit')
-    if result.returncode not in GOOD:
+    with subprocess.Popen([sys.executable, str(checker_path), *args], env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          cwd='/tmp', preexec_fn=lambda: _limit_child(challenge_id), start_new_session=True) as child:
+        output = {child.stdout: bytearray(), child.stderr: bytearray()}
+        deadline = time.monotonic() + 25
+        with selectors.DefaultSelector() as selector:
+            for stream in output:
+                selector.register(stream, selectors.EVENT_READ)
+            try:
+                while selector.get_map():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(child.args, 25)
+                    for key, _ in selector.select(remaining):
+                        chunk = os.read(key.fd, 4096)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                        else:
+                            output[key.fileobj].extend(chunk)
+                            if len(output[key.fileobj]) > MAX_OUTPUT:
+                                raise ValueError('checker output limit')
+                remaining = deadline - time.monotonic()
+                child.wait(timeout=max(0.01, remaining))
+            except Exception:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                child.wait()
+                raise
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        stdout, stderr = bytes(output[child.stdout]), bytes(output[child.stderr])
+    if child.returncode not in GOOD:
         raise ValueError('invalid checker verdict')
-    return result
+    return subprocess.CompletedProcess(child.args, child.returncode, stdout, stderr)
 
 
 def dispatch(challenge_id, argv):

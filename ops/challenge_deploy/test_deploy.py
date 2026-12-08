@@ -219,6 +219,24 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual([r['status'] for r in result['results']], ['rollback_failed', 'failed'])
         self.assertEqual(self.db.execute('SELECT status FROM catalog_vm_results WHERE target=?', ('team1',)).fetchone()[0], 'rollback_failed')
 
+    def test_remote_error_cannot_leak_flag_or_key_into_audit(self):
+        class LeakyTransport:
+            def call(self, target, action, challenge, version=None, digest=None, package=None):
+                if action == 'status':
+                    return {'current': None}
+                raise RuntimeError('FLAG{secret} CHECKER_KEY=top-secret')
+
+        result = cli.execute(self.db, LeakyTransport(), 'apply', 'web.sample', ['team1'],
+                             version='1.0.0', store=self.store, actor='admin-7')
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['results'][0]['detail'], 'RuntimeError')
+        recorded = self.db.execute('SELECT e.actor,e.detail,r.target,r.status,r.detail '
+                                   'FROM catalog_events e JOIN catalog_vm_results r ON r.event_id=e.id').fetchone()
+        self.assertEqual(recorded[0], 'admin-7')
+        self.assertEqual(recorded[2:4], ('team1', 'failed'))
+        self.assertNotIn('FLAG{secret}', str(recorded))
+        self.assertNotIn('top-secret', str(recorded))
+
 
 if __name__ == '__main__':
     unittest.main()

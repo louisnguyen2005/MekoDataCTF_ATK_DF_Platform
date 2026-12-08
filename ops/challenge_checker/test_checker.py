@@ -44,12 +44,14 @@ class DynamicCheckerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name)
+        self.base.chmod(0o755)
         self.root = self.base / 'dynamic'
         self.store = self.base / 'store'
         self.store.mkdir()
         self.db = self.base / 'catalog.db'
         with sqlite3.connect(self.db) as db:
             db.execute('CREATE TABLE catalog_versions(challenge_id TEXT,version TEXT,digest TEXT)')
+            db.execute('CREATE TABLE catalog_events(id INTEGER PRIMARY KEY,challenge_id TEXT,action TEXT,actor TEXT,detail TEXT)')
             for version in ('1.0.0', '2.0.0'):
                 manifest = {'id': 'web.sample', 'version': version, 'category': 'web', 'service_id': 'web',
                             'configuration': 'config/deployment.json',
@@ -74,13 +76,13 @@ class DynamicCheckerTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def stage(self, version):
-        return cli.stage(self.db, self.store, self.root, 'web.sample', version, 's' * 32, 8080)
+        return cli.stage(self.db, self.store, self.root, 'web.sample', version, 's' * 32, 8080, 'admin-7')
 
     def test_stage_register_put_get_version_pin_and_deactivate(self):
         self.stage('1.0.0')
         self.stage('2.0.0')
         self.assertEqual((self.root / 'private/web.sample/1.0.0.json').stat().st_mode & 0o777, 0o600)
-        cli.select(self.root, 'web.sample', '1.0.0')
+        cli.select(self.db, self.root, 'web.sample', '1.0.0', 'admin-7')
         command = subprocess.run([str(self.root / 'launchers/web.sample.py'), 'check', '10.0.0.1'],
                                  env={**os.environ, 'MEKO_DYNAMIC_CHECKER_ROOT': str(self.root)},
                                  capture_output=True, check=False)
@@ -92,7 +94,7 @@ class DynamicCheckerTests(unittest.TestCase):
         self.assertEqual(status, 101)
         self.assertEqual(json.loads(envelope)['version'], '1.0.0')
         self.assertNotIn('FLAG_A', envelope)
-        cli.select(self.root, 'web.sample', '2.0.0')
+        cli.select(self.db, self.root, 'web.sample', '2.0.0', 'admin-7')
         self.assertEqual(runner.dispatch('web.sample', ['get', '10.0.0.1', envelope, 'FLAG_A', '1'])[0], 101)
         with self.assertRaisesRegex(ValueError, 'context mismatch'):
             runner.dispatch('web.sample', ['get', '10.0.0.2', envelope, 'FLAG_A', '1'])
@@ -106,12 +108,17 @@ class DynamicCheckerTests(unittest.TestCase):
         stale['version'] = '2.0.0'
         with self.assertRaisesRegex(ValueError, 'release mismatch'):
             runner.dispatch('web.sample', ['get', '10.0.0.1', json.dumps(stale), 'FLAG_A', '1'])
-        cli.select(self.root, 'web.sample', None)
+        cli.select(self.db, self.root, 'web.sample', None, 'admin-7')
+        with sqlite3.connect(self.db) as db:
+            events = db.execute('SELECT action,actor,detail FROM catalog_events ORDER BY id').fetchall()
+        self.assertEqual([row[0] for row in events], ['checker_stage', 'checker_stage', 'checker_select', 'checker_select', 'checker_deactivate'])
+        self.assertEqual(events[2][1], 'admin-7')
+        self.assertNotIn('s' * 32, json.dumps(events))
         self.assertEqual(registry.paths_for_settings(settings), [])
 
     def test_tamper_and_missing_checker_rejected(self):
         release = self.stage('1.0.0')
-        cli.select(self.root, 'web.sample', '1.0.0')
+        cli.select(self.db, self.root, 'web.sample', '1.0.0', 'admin-7')
         (self.root / release['checker']).write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError, 'integrity failure'):
             runner.dispatch('web.sample', ['check', '10.0.0.1'])
@@ -129,7 +136,29 @@ class DynamicCheckerTests(unittest.TestCase):
     def test_key_rotation_requires_new_version(self):
         self.stage('1.0.0')
         with self.assertRaisesRegex(ValueError, 'immutable'):
-            cli.stage(self.db, self.store, self.root, 'web.sample', '1.0.0', 'z' * 32, 8080)
+            cli.stage(self.db, self.store, self.root, 'web.sample', '1.0.0', 'z' * 32, 8080, 'admin-7')
+
+    def test_checker_environment_and_output_are_bounded(self):
+        checker = self.base / 'probe.py'
+        checker.write_text("import os,sys\nprint(os.getenv('POSTGRES_PASSWORD','absent'))\nsys.exit(101)\n")
+        with patch.dict(os.environ, {'POSTGRES_PASSWORD': 'must-not-leak'}):
+            result = runner.invoke(checker, {'checker_key': 's' * 32, 'port': 8080},
+                                   'web.sample', ['check', '127.0.0.1'])
+        self.assertEqual(result.stdout.strip(), b'absent')
+        checker.write_text("import sys\nsys.stdout.write('x'*20000)\nsys.exit(101)\n")
+        with self.assertRaisesRegex(ValueError, 'output limit'):
+            runner.invoke(checker, {'checker_key': 's' * 32, 'port': 8080},
+                          'web.sample', ['check', '127.0.0.1'])
+
+    def test_release_symlink_is_rejected(self):
+        release = self.stage('1.0.0')
+        cli.select(self.db, self.root, 'web.sample', '1.0.0', 'admin-7')
+        parent = self.root / 'releases/web.sample'
+        moved = self.root / 'releases/web.sample.saved'
+        parent.rename(moved)
+        parent.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'unsafe checker path'):
+            runner.dispatch('web.sample', ['check', '127.0.0.1'])
 
 
 if __name__ == '__main__':

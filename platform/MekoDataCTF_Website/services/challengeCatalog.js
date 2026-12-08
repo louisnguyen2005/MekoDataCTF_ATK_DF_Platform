@@ -133,7 +133,8 @@ module.exports = {
   list: (includeArchived = false) => db.prepare(`SELECT * FROM catalog_challenges ${includeArchived ? '' : 'WHERE archived_at IS NULL'} ORDER BY category,name,id`).all(),
   versions: id => db.prepare('SELECT challenge_id,version,digest,manifest,created_at FROM catalog_versions WHERE challenge_id=? ORDER BY created_at,version').all(id),
   events: id => db.prepare('SELECT * FROM catalog_events WHERE challenge_id=? ORDER BY id').all(id),
-  vmResults: id => db.prepare(`SELECT r.event_id,r.target,r.status,r.detail,e.action,e.created_at
+  vmResults: id => db.prepare(`SELECT r.event_id,r.target,r.status,r.detail,e.action,e.actor,e.created_at,
+    CASE WHEN json_valid(e.detail) THEN json_extract(e.detail,'$.version') ELSE NULL END AS version
     FROM catalog_vm_results r JOIN catalog_events e ON e.id=r.event_id
     WHERE r.challenge_id=? ORDER BY r.event_id DESC, CAST(substr(r.target,5) AS INTEGER)`).all(id),
   find: id => db.prepare('SELECT * FROM catalog_challenges WHERE id=?').get(id),

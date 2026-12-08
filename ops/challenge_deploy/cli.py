@@ -161,7 +161,9 @@ def _execute_unlocked(db, transport, action, challenge, targets, *, version=None
                 raise RuntimeError('post-rollback status mismatch')
             status, detail = 'success', 'changed' if response.get('changed') else 'unchanged'
         except Exception as error:
-            status, detail = 'failed', str(error)
+            # Transport errors can contain remote stdout/stderr, including flags or keys.
+            # Persist only the error class; diagnostics stay in the operator's terminal.
+            status, detail = 'failed', type(error).__name__
             if before_read and action in ('apply', 'remove', 'restore'):
                 try:
                     observed = transport.call(target, 'status', challenge).get('current')
@@ -172,7 +174,7 @@ def _execute_unlocked(db, transport, action, challenge, targets, *, version=None
                         status = 'rolled_back'
                 except Exception as rollback_error:
                     status = 'rollback_failed'
-                    detail += f'; rollback: {rollback_error}'
+                    detail += f'; rollback: {type(rollback_error).__name__}'
         record_result(db, event_id, target, status, detail)
         results.append({'target': target, 'status': status, 'detail': detail,
                         '_before': before, '_changed': changed})
@@ -186,7 +188,7 @@ def _execute_unlocked(db, transport, action, challenge, targets, *, version=None
                     raise RuntimeError('pool rollback did not restore previous release')
                 row['status'], row['detail'] = 'rolled_back', 'pool_failure_rollback'
             except Exception as error:
-                row['status'], row['detail'] = 'rollback_failed', str(error)
+                row['status'], row['detail'] = 'rollback_failed', type(error).__name__
             record_result(db, event_id, row['target'], row['status'], row['detail'])
     public_results = [{key: value for key, value in row.items() if not key.startswith('_')} for row in results]
     return {'event_id': event_id, 'challenge_id': challenge, 'action': action,
