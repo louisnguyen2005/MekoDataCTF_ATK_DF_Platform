@@ -18,7 +18,7 @@
 | Crypto | 3 challenge × 4 đội = **12/12 CHECK `101 UP`**. Trên team1, `curveball`, `padding_oracle`, `rsa_broadcast` đều PUT `101`, GET `101`, RESET `101` với flag thử. Chưa chạy Round 2 qua ticker ForcAD. |
 | Nộp flag và tính điểm | team1 lấy flag team2: mỗi flag hợp lệ cộng 30 ATT/FlagPoints cho team1, trừ 30 DEF/FlagPoints của team2. Hai lượt hợp lệ tạo 2 capture trong `/api/client/arena/` và state của hai màn hình. Flag tick 1 nộp ở tick 2 bị từ chối (`Flag is invalid or too old`); nộp lặp bị từ chối (`Flag already stolen`). |
 | SLA cuối tick | Tick 1 ghi 4 bản ghi SLA `101 UP`, mỗi đội `0.1`. Sau 2 capture, team1 có FlagPoints `2460`, Score `246`, SLA `0.1`; team2 `2340`, `234`, `0.1`; team3/team4 `2400`, `240`, `0.1`. Công thức Score = FlagPoints × SLA khớp dữ liệu thật. |
-| Giao diện | Mở trực tiếp trong browser: scoreboard có 4 hàng đội, huy chương rank 1/2, các cột Flagpoint/Score/SLA/ATT/DEF và Round/Tick ở dưới; battlefield có 4 phi thuyền, boss và trạng thái `LIVE DATA CONNECTED`. |
+| Giao diện | Mở trực tiếp trong browser: scoreboard có 4 hàng đội, huy chương rank 1/2/3 nền trong suốt, các cột Flagpoint/Score/SLA/ATT/DEF và Round/Tick ở dưới; battlefield có 4 phi thuyền, boss và trạng thái `LIVE DATA CONNECTED`. |
 | Kiểm thử local bổ sung | `python3 ops/challenge_testbed/run.py` qua **34 test**: checker mẫu, quản lý phiên bản/rollback 10 VM giả lập, Website import/archive/restore, PostgreSQL score/SLA/expiry. `displayServers.test.js` qua 1 test. Testbed này không thay thế kiểm thử rollout trên VM thật. |
 
 ## Lỗi phát hiện và đã sửa
@@ -26,7 +26,7 @@
 1. ForcAD nginx không khởi động vì compose còn bind IP host cũ. Đã bỏ mapping IP cũ trong `platform/ForcAD-demo/docker-compose.yml` và khởi động lại các dependency.
 2. Checker Web trả `104` do service chỉ nghe `127.0.0.1:8080`, trong khi checker gọi IP VM trên cổng 80. Đã cấu hình nginx proxy trên 4 VM; từ đó 28/28 health check UP.
 3. Hai port hiển thị trả 200 nhưng CSS/JS không tải qua HTTP LAN: Helmet thêm `upgrade-insecure-requests`, khiến browser yêu cầu asset bằng HTTPS trên port HTTP. Đã chỉnh `platform/MekoDataCTF_Website/display-servers.js`, kiểm tra bằng browser và thêm assertion chống tái phát trong `tests/displayServers.test.js`.
-4. Khi hai đội bằng điểm, phép gán rank lấy giá trị `0` từ danh sách chưa xếp hạng nên hiện huy chương “Rank 0”. Đã sửa trong `public/scoreboard-ui/scoreboard.js`; browser hiện hai đội đồng hạng 2 đúng.
+4. Khi hai đội bằng điểm, phép gán rank trước đây có thể hiện “Rank 0” hoặc trùng hạng 2. Đã xếp hạng theo vị trí hàng (1, 2, 3, 4...) và dùng FlagPoints làm tiêu chí phụ khi Score bằng nhau. Ba huy chương được dựng thành SVG nền trong suốt, chỉ giữ vương miện, số, vòng lá và sao, vừa cột Rank; browser đã hiển thị đúng.
 
 ## Còn lỗi / chưa nghiệm thu
 

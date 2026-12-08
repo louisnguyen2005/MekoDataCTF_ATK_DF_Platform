@@ -117,11 +117,8 @@ body {
 .row:first-child { box-shadow: inset 3px 0 rgba(255, 220, 90, .85); }
 .cell { padding: 0 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .team { text-align: left; padding-left: 26px; letter-spacing: .01em; }
-.rank { display: flex; align-items: center; justify-content: center; overflow: visible; }
-.rank-art { display: block; flex: none; background-image: url("/scoreboard-ui/rank-reference.png"); background-repeat: no-repeat; }
-.rank-art.rank-1 { width: var(--rank-large); height: var(--rank-large); background-size: 275% 128%; background-position: 53% 66%; }
-.rank-art.rank-2 { width: calc(var(--rank-large) * .70); height: calc(var(--rank-large) * .70); background-size: 440% 205%; background-position: 9% 55%; }
-.rank-art.rank-3 { width: calc(var(--rank-large) * .60); height: calc(var(--rank-large) * .60); background-size: 548% 255%; background-position: 89% 55%; }
+.rank { display: flex; align-items: center; justify-content: center; padding: 0; }
+.rank-art { display: block; flex: none; width: var(--rank-large); height: var(--rank-large); object-fit: contain; }
 .plain-rank { font-size: var(--row-font); color: #e7e6f5; font-weight: 800; }
 .flagpoints { color: #ffe84d; text-shadow: 0 0 12px rgba(255, 219, 59, .4); }
 .scores { color: #fff; }
