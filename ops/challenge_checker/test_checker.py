@@ -160,6 +160,14 @@ class DynamicCheckerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unsafe checker path'):
             runner.dispatch('web.sample', ['check', '127.0.0.1'])
 
+    def test_checker_timeout_kills_process(self):
+        checker = self.base / 'slow.py'
+        checker.write_text('import time\ntime.sleep(30)\n')
+        with patch.object(runner, 'CHECKER_TIMEOUT_SECONDS', 0.15):
+            with self.assertRaises(__import__('subprocess').TimeoutExpired):
+                runner.invoke(checker, {'checker_key': 's' * 32, 'port': 8080},
+                              'web.sample', ['check', '127.0.0.1'])
+
 
 if __name__ == '__main__':
     unittest.main()

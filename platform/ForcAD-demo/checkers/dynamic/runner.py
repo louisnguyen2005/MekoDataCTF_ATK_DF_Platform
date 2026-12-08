@@ -21,6 +21,7 @@ ID = re.compile(r'^[a-z0-9]+(?:[._-][a-z0-9]+)*$')
 VER = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$')
 GOOD = {101, 102, 103, 104, 110}
 MAX_OUTPUT = 16384
+CHECKER_TIMEOUT_SECONDS = 25
 
 
 def _limit_child(challenge_id):
@@ -114,7 +115,7 @@ def invoke(checker_path, config, challenge_id, args):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           cwd='/tmp', preexec_fn=lambda: _limit_child(challenge_id), start_new_session=True) as child:
         output = {child.stdout: bytearray(), child.stderr: bytearray()}
-        deadline = time.monotonic() + 25
+        deadline = time.monotonic() + CHECKER_TIMEOUT_SECONDS
         with selectors.DefaultSelector() as selector:
             for stream in output:
                 selector.register(stream, selectors.EVENT_READ)
@@ -122,7 +123,7 @@ def invoke(checker_path, config, challenge_id, args):
                 while selector.get_map():
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        raise subprocess.TimeoutExpired(child.args, 25)
+                        raise subprocess.TimeoutExpired(child.args, CHECKER_TIMEOUT_SECONDS)
                     for key, _ in selector.select(remaining):
                         chunk = os.read(key.fd, 4096)
                         if not chunk:

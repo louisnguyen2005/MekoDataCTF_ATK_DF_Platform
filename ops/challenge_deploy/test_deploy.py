@@ -6,6 +6,8 @@ from pathlib import Path
 import sqlite3
 import stat
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -236,6 +238,42 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual(recorded[2:4], ('team1', 'failed'))
         self.assertNotIn('FLAG{secret}', str(recorded))
         self.assertNotIn('top-secret', str(recorded))
+
+    def test_ten_target_pool_records_failure_and_rolls_back_every_changed_vm(self):
+        class IntermittentNetwork:
+            def __init__(self, actual):
+                self.actual = actual
+                self.active = 0
+                self.max_active = 0
+                self.lock = threading.Lock()
+
+            def call(self, target, action, challenge, version=None, digest=None, package=None):
+                if target == 'team7' and action == 'apply':
+                    raise TimeoutError('simulated SSH timeout')
+                if action == 'apply':
+                    with self.lock:
+                        self.active += 1
+                        self.max_active = max(self.max_active, self.active)
+                    try:
+                        time.sleep(.03)
+                        return self.actual.call(target, action, challenge, version, digest, package)
+                    finally:
+                        with self.lock:
+                            self.active -= 1
+                return self.actual.call(target, action, challenge, version, digest, package)
+
+        targets = [f'team{i}' for i in range(1, 11)]
+        network = IntermittentNetwork(self.transport)
+        result = cli.execute(self.db, network, 'apply', 'web.sample', targets,
+                             version='1.0.0', store=self.store, actor='admin-10')
+        self.assertFalse(result['ok'])
+        self.assertEqual(len(result['results']), 10)
+        self.assertGreater(network.max_active, 1)
+        self.assertEqual([row['status'] for row in result['results']].count('failed'), 1)
+        self.assertEqual([row['status'] for row in result['results']].count('rolled_back'), 9)
+        self.assertTrue(all(self.transport.call(team, 'status', 'web.sample')['current'] is None for team in targets))
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM catalog_vm_results').fetchone()[0], 10)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM catalog_vm_results WHERE status="rolled_back"').fetchone()[0], 9)
 
 
 if __name__ == '__main__':

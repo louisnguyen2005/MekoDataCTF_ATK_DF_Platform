@@ -13,6 +13,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from inventory import secure_config, validate
 
@@ -142,8 +143,7 @@ def _execute_unlocked(db, transport, action, challenge, targets, *, version=None
     if action in ('apply', 'restore'):
         digest, data = package_for(db, store, challenge, version)
     event_id = record_start(db, challenge, action, actor, version, targets)
-    results = []
-    for target in targets:
+    def apply_target(target):
         before = None
         before_read = False
         changed = False
@@ -175,9 +175,15 @@ def _execute_unlocked(db, transport, action, challenge, targets, *, version=None
                 except Exception as rollback_error:
                     status = 'rollback_failed'
                     detail += f'; rollback: {type(rollback_error).__name__}'
-        record_result(db, event_id, target, status, detail)
-        results.append({'target': target, 'status': status, 'detail': detail,
-                        '_before': before, '_changed': changed})
+        return {'target': target, 'status': status, 'detail': detail,
+                '_before': before, '_changed': changed}
+
+    # Contact selected VMs together so a 10-team update does not add ten serial
+    # SSH round trips per release step. Results are persisted in target order.
+    with ThreadPoolExecutor(max_workers=min(10, len(targets))) as pool:
+        results = list(pool.map(apply_target, targets))
+    for row in results:
+        record_result(db, event_id, row['target'], row['status'], row['detail'])
     if any(row['status'] != 'success' for row in results):
         for row in reversed(results):
             if row['status'] != 'success' or not row['_changed']:

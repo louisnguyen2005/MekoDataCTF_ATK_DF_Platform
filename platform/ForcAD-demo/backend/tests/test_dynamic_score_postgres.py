@@ -40,7 +40,7 @@ class DynamicScorePostgresTests(unittest.TestCase):
             cursor.execute("INSERT INTO Teams VALUES(1,'Victim',true),(2,'Attacker',true)")
             cursor.execute("INSERT INTO Tasks VALUES(11,'/checkers/dynamic/launchers/web.sample.py',true)")
             cursor.execute('INSERT INTO TeamTasks VALUES(1,11,101,0,0),(2,11,101,0,0)')
-            cursor.execute('INSERT INTO Flags VALUES(21,1,11,1)')
+            cursor.execute('INSERT INTO Flags VALUES(21,1,11,1),(22,1,11,2)')
             conn.commit()
 
     def connect(self, search_path=True):
@@ -73,8 +73,8 @@ class DynamicScorePostgresTests(unittest.TestCase):
         teams = [SimpleNamespace(id=1), SimpleNamespace(id=2)]
         tasks = [SimpleNamespace(id=11)]
         def probe(args):
-            team, task, _tick = args
-            return team.id, task.id, 104 if team.id == 1 else 101
+            team, task, tick = args
+            return team.id, task.id, 104 if team.id == 1 and tick == 1 else 101
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'registry.json').write_text(json.dumps({'schema_version': 1, 'challenges': {
@@ -95,6 +95,21 @@ class DynamicScorePostgresTests(unittest.TestCase):
                 self.assertEqual(accepted.attacker_delta, 30.0)
                 results = competition.run_health_probes(teams, tasks, 1)
                 self.assertEqual(results, [(1, 11, 104), (2, 11, 101)])
+                with self.db_cursor() as (conn, cursor):
+                    cursor.execute('SELECT team_id,status FROM TeamTasks ORDER BY team_id')
+                    self.assertEqual(cursor.fetchall(), [(1, 104), (2, 101)])
+                    # The ticker resets the displayed status at the start of each tick.
+                    cursor.execute('UPDATE TeamTasks SET status=101')
+                    conn.commit()
+                lifecycle['tick'] = 2
+                second = SimpleNamespace(attacker_id=2, attacker_delta=0, submit_ok=False,
+                                         victim_id=0, task_id=0, victim_delta=0, message='')
+                next_tick_flag = SimpleNamespace(id=22, team_id=1, task_id=11, round=2)
+                accepted = competition.record_attack(second, next_tick_flag)
+                self.assertTrue(accepted.submit_ok)
+                self.assertEqual(accepted.attacker_delta, 30.0)
+                results = competition.run_health_probes(teams, tasks, 2)
+                self.assertEqual(results, [(1, 11, 101), (2, 11, 101)])
                 battle_log.append('checker_check', {'challenge_id': 'web.sample', 'task_id': 11,
                                                     'team_id': 1, 'status': 104})
         root.mkdir()
@@ -104,25 +119,29 @@ class DynamicScorePostgresTests(unittest.TestCase):
                           'checker': 'releases/web.sample/1.0.0/' + 'a' * 64 + '/checker.py',
                           'secret': 'private/web.sample/1.0.0.json'}}}}}), encoding='utf8')
         with self.db_cursor(dict_cursor=True) as (conn, cursor):
-            cursor.execute('SELECT team_id,status,checks,checks_passed FROM TeamTasks ORDER BY team_id')
+            cursor.execute('SELECT team_id,status,checks,checks_passed,stolen,lost FROM TeamTasks ORDER BY team_id')
             statuses = cursor.fetchall()
-            self.assertEqual([row['status'] for row in statuses], [104, 101])
-            self.assertEqual([row['checks_passed'] for row in statuses], [0, 1])
-            cursor.execute('SELECT team_id,downs FROM MekodataTickHealth ORDER BY team_id')
+            self.assertEqual([row['status'] for row in statuses], [101, 101])
+            self.assertEqual([row['checks'] for row in statuses], [2, 2])
+            self.assertEqual([row['checks_passed'] for row in statuses], [1, 2])
+            self.assertEqual([row['stolen'] for row in statuses], [0, 2])
+            self.assertEqual([row['lost'] for row in statuses], [2, 0])
+            cursor.execute('SELECT team_id,tick,downs FROM MekodataTickHealth ORDER BY tick,team_id')
             downs = cursor.fetchall()
-            self.assertEqual([row['downs'] for row in downs], [1, 0])
+            self.assertEqual([(row['team_id'], row['tick'], row['downs']) for row in downs],
+                             [(1, 1, 1), (2, 1, 0), (1, 2, 0), (2, 2, 0)])
             cursor.execute('SELECT attacker_id,flag_id FROM StolenFlags')
-            self.assertEqual(cursor.fetchall(), [{'attacker_id': 2, 'flag_id': 21}])
+            self.assertEqual(cursor.fetchall(), [{'attacker_id': 2, 'flag_id': 21}, {'attacker_id': 2, 'flag_id': 22}])
             for row in downs:
                 points = scoring.tick_sla_points(row['downs'])
-                cursor.execute('INSERT INTO MekodataSLA VALUES(%s,1,%s,%s)',
-                               (row['team_id'], 104 if row['downs'] else 101, points))
+                cursor.execute('INSERT INTO MekodataSLA VALUES(%s,%s,%s,%s)',
+                               (row['team_id'], row['tick'], 104 if row['downs'] else 101, points))
             conn.commit()
             cursor.execute('SELECT event_type,data FROM MekodataBattleEvents')
             event = cursor.fetchone()
             self.assertEqual(event['data']['challenge_id'], 'web.sample')
             self.assertEqual(event['data']['status'], 104)
-            lifecycle = {'lab': 'full_rounds', 'phase': 'running', 'tick': 1, 'slot': None}
+            lifecycle = {'lab': 'full_rounds', 'phase': 'running', 'tick': 2, 'slot': None}
             with patch.object(competition.storage.game, 'get_real_round', return_value=1):
                 with patch.object(dynamic_challenges, 'ROOT', root):
                     paths = dynamic_challenges.all_paths_for_settings({'prefix': '/checkers/full_rounds/'})
@@ -132,10 +151,12 @@ class DynamicScorePostgresTests(unittest.TestCase):
                     self.assertTrue(cursor.fetchone()['matches'])
                     ranked = competition.scores(lifecycle, cursor=cursor)
             self.assertEqual([row['name'] for row in ranked], ['Attacker', 'Victim'])
-            self.assertEqual(ranked[0]['flag_points'], 2430)
-            self.assertEqual(ranked[1]['flag_points'], 2370)
-            self.assertEqual(round(ranked[0]['total'], 1), 243.0)
-            self.assertEqual(round(ranked[1]['total'], 1), 213.3)
+            self.assertEqual(ranked[0]['flag_points'], 2460)
+            self.assertEqual(ranked[1]['flag_points'], 2340)
+            self.assertEqual(round(ranked[0]['sla'], 2), 0.20)
+            self.assertEqual(round(ranked[1]['sla'], 2), 0.19)
+            self.assertEqual(round(ranked[0]['total'], 1), 492.0)
+            self.assertEqual(round(ranked[1]['total'], 1), 444.6)
 
 
 if __name__ == '__main__':
