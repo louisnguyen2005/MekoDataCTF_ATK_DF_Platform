@@ -96,7 +96,12 @@
         defense: score.defense ?? 0,
       };
     }).sort((a, b) => number(b.total) - number(a.total) || String(a.team).localeCompare(String(b.team)))
-      .map((team, index, list) => ({ ...team, rank: index && number(team.total) === number(list[index - 1].total) ? list[index - 1].rank : index + 1 }));
+      .reduce((ranked, team, index) => {
+        const previous = ranked[ranked.length - 1];
+        const rank = previous && number(team.total) === number(previous.total) ? previous.rank : index + 1;
+        ranked.push({ ...team, rank });
+        return ranked;
+      }, []);
   }
 
   function render(state) {

@@ -9,6 +9,7 @@ const helmet = require('helmet');
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
+const requireHttps = process.env.WEBSITE_REQUIRE_HTTPS === '1';
 const configuredHost = process.env.HOST || '0.0.0.0';
 const apiHost = ['0.0.0.0', '::'].includes(configuredHost) ? '127.0.0.1' : configuredHost;
 const apiHostUrl = apiHost.includes(':') && !apiHost.startsWith('[') ? `[${apiHost}]` : apiHost;
@@ -77,7 +78,12 @@ function createViewer(role) {
   app.disable('x-powered-by');
   const trustedProxies = (process.env.WEBSITE_TRUSTED_PROXIES || '').split(',').map(value => value.trim()).filter(Boolean);
   if (trustedProxies.length) app.set('trust proxy', trustedProxies);
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: { 'upgrade-insecure-requests': requireHttps ? [] : null },
+    },
+    strictTransportSecurity: requireHttps,
+  }));
   app.get('/healthz', (_req, res) => res.json({ ok: true, role }));
   app.use(proxyPublicState);
   app.use(express.static(PUBLIC, { maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0 }));

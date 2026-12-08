@@ -21,6 +21,8 @@ test('display ports serve distinct screens and proxy only public state', async (
   try {
     let response = await fetch(boardUrl);
     assert.equal(response.status, 200);
+    assert.doesNotMatch(response.headers.get('content-security-policy') || '', /upgrade-insecure-requests/);
+    assert.equal(response.headers.get('strict-transport-security'), null);
     assert.match(await response.text(), /score-rows/);
     response = await fetch(battleUrl);
     assert.equal(response.status, 200);
